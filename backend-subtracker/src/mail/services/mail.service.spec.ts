@@ -303,18 +303,66 @@ describe('MailService', () => {
         type: UserMailType = MailType.MAGIC_LINK,
       ) => service.sendToUser(type, USER, content);
 
-      it('alerts at most once per interval after an accepted alert', async () => {
+      it('alerts at most once per interval and sends the skipped failures in a summary when it ends', async () => {
+        const { service, alerts, lastAlert } = failingSetup();
+
+        await fail(service);
+        await fail(service);
+        await fail(service);
+        expect(alerts()).toBe(1);
+
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS - 1);
+        expect(alerts()).toBe(1);
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(alerts()).toBe(2);
+        const summary = lastAlert();
+        expect(summary?.subject).toBe(
+          'SubTracker: nieudane wysyłki maili (podsumowanie)',
+        );
+        for (const part of [summary?.text, summary?.html]) {
+          expect(part).toContain(`typ: ${MailType.MAGIC_LINK}`);
+          expect(part).toContain('porażki od poprzedniego alarmu: 2');
+          expect(part).toContain('Szczegóły w wierszach mail i err.log.');
+          expect(part).not.toContain('sekret');
+          expect(part).not.toContain(USER);
+        }
+      });
+
+      it('opens a new window with an accepted summary and reports nothing twice', async () => {
+        const { service, alerts, lastAlert } = failingSetup();
+
+        await fail(service);
+        await fail(service);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        expect(alerts()).toBe(2);
+
+        // In the window of the summary: only counted, then summarised in turn.
+        await fail(service);
+        expect(alerts()).toBe(2);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        expect(alerts()).toBe(3);
+        expect(lastAlert()?.text).toContain(
+          'porażki od poprzedniego alarmu: 1',
+        );
+
+        // Nothing skipped in that window: no summary, and the next failure alerts at once.
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        expect(alerts()).toBe(3);
+        await fail(service);
+        expect(alerts()).toBe(4);
+        expect(lastAlert()?.text).toContain(
+          'pominięte od poprzedniego alarmu: 0',
+        );
+      });
+
+      it('sends no summary when the window skipped nothing', async () => {
         const { service, alerts } = failingSetup();
 
         await fail(service);
-        await fail(service);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
         expect(alerts()).toBe(1);
 
-        vi.advanceTimersByTime(OPERATOR_ALERT_INTERVAL_MS - 1);
-        await fail(service);
-        expect(alerts()).toBe(1);
-
-        vi.advanceTimersByTime(1);
         await fail(service);
         expect(alerts()).toBe(2);
       });
@@ -329,66 +377,49 @@ describe('MailService', () => {
         expect(lastAlert()?.text).toContain(`typ: ${MailType.TRIAL_REMINDER}`);
       });
 
-      it('retries a failed alert after the retry delay, not the interval', async () => {
-        const { service, alerts, setOperatorUp } = failingSetup();
-        setOperatorUp(false);
-
-        await fail(service);
-        expect(alerts()).toBe(1);
-
-        setOperatorUp(true);
-        vi.advanceTimersByTime(OPERATOR_ALERT_RETRY_MS - 1000);
-        await fail(service);
-        expect(alerts()).toBe(1);
-
-        vi.advanceTimersByTime(1000);
-        await fail(service);
-        expect(alerts()).toBe(2);
-      });
-
-      it('reports the skipped failures in the next alert and resets them after it', async () => {
-        const { service, alerts, lastAlert } = failingSetup();
-
-        await fail(service);
-        await fail(service);
-        await fail(service);
-        vi.advanceTimersByTime(OPERATOR_ALERT_INTERVAL_MS);
-        await fail(service);
-        expect(alerts()).toBe(2);
-        for (const part of [lastAlert()?.text, lastAlert()?.html]) {
-          expect(part).toContain('pominięte od poprzedniego alarmu: 2');
-        }
-
-        vi.advanceTimersByTime(OPERATOR_ALERT_INTERVAL_MS);
-        await fail(service);
-        expect(alerts()).toBe(3);
-        expect(lastAlert()?.text).toContain(
-          'pominięte od poprzedniego alarmu: 0',
-        );
-      });
-
-      it('counts a failure whose alert failed, and what that alert reported, in the next one', async () => {
+      it('retries a failed alert after the retry delay, not the interval, and reports the failures it lost', async () => {
         const { service, alerts, lastAlert, setOperatorUp } = failingSetup();
+        setOperatorUp(false);
 
         await fail(service);
-        await fail(service);
-        vi.advanceTimersByTime(OPERATOR_ALERT_INTERVAL_MS);
-        setOperatorUp(false);
-        await fail(service);
-        expect(lastAlert()?.text).toContain(
-          'pominięte od poprzedniego alarmu: 1',
-        );
+        expect(alerts()).toBe(1);
 
         setOperatorUp(true);
-        vi.advanceTimersByTime(OPERATOR_ALERT_RETRY_MS);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_RETRY_MS - 1000);
         await fail(service);
-        expect(alerts()).toBe(3);
+        expect(alerts()).toBe(1);
+
+        await vi.advanceTimersByTimeAsync(1000);
+        await fail(service);
+        expect(alerts()).toBe(2);
+        // The failure of the lost alert and the one skipped after it.
         expect(lastAlert()?.text).toContain(
           'pominięte od poprzedniego alarmu: 2',
         );
       });
 
-      it('sends one alert for parallel failures and counts the other as skipped', async () => {
+      it('keeps the count of a failed summary for the next alert', async () => {
+        const { service, alerts, lastAlert, setOperatorUp } = failingSetup();
+
+        await fail(service);
+        await fail(service);
+        setOperatorUp(false);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        expect(alerts()).toBe(2);
+        expect(lastAlert()?.text).toContain(
+          'porażki od poprzedniego alarmu: 1',
+        );
+
+        setOperatorUp(true);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_RETRY_MS);
+        await fail(service);
+        expect(alerts()).toBe(3);
+        expect(lastAlert()?.text).toContain(
+          'pominięte od poprzedniego alarmu: 1',
+        );
+      });
+
+      it('sends one alert for parallel failures and the other in the summary', async () => {
         const { service, send, alerts, lastAlert } = failingSetup();
         let acceptAlert: () => void = () => undefined;
         send.mockImplementationOnce(() =>
@@ -408,11 +439,10 @@ describe('MailService', () => {
         await first;
         expect(alerts()).toBe(1);
 
-        vi.advanceTimersByTime(OPERATOR_ALERT_INTERVAL_MS);
-        await fail(service);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
         expect(alerts()).toBe(2);
         expect(lastAlert()?.text).toContain(
-          'pominięte od poprzedniego alarmu: 1',
+          'porażki od poprzedniego alarmu: 1',
         );
       });
 
@@ -438,12 +468,48 @@ describe('MailService', () => {
         acceptAlert();
         await first;
 
-        vi.advanceTimersByTime(OPERATOR_ALERT_INTERVAL_MS);
-        await fail(service);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
         expect(alerts()).toBe(2);
         expect(lastAlert()?.text).toContain(
-          'pominięte od poprzedniego alarmu: 1',
+          'porażki od poprzedniego alarmu: 1',
         );
+      });
+
+      it('waits for a summary on the way in alertsSent()', async () => {
+        const { service, send, alerts } = failingSetup();
+        await fail(service);
+        await fail(service);
+        let acceptSummary: () => void = () => undefined;
+        send.mockImplementationOnce(
+          () =>
+            new Promise<void>((resolve) => {
+              acceptSummary = resolve;
+            }),
+        );
+
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        expect(alerts()).toBe(2);
+        let done = false;
+        const waiting = service.alertsSent().then(() => {
+          done = true;
+        });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(done).toBe(false);
+
+        acceptSummary();
+        await waiting;
+        expect(done).toBe(true);
+      });
+
+      it('sends no summary after shutdown', async () => {
+        const { service, alerts } = failingSetup();
+        await fail(service);
+        await fail(service);
+
+        service.onApplicationShutdown();
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+
+        expect(alerts()).toBe(1);
       });
     });
 

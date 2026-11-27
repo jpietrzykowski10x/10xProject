@@ -1,4 +1,9 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnApplicationShutdown,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -39,6 +44,9 @@ interface OperatorAlertState {
   // An alert of this type is being sent. The reservation alone is not enough: a send can outlast
   // it (three nodemailer timeouts of 30 s each), and a second alert would then go out in parallel.
   inFlight: boolean;
+  // Set after an accepted alert, for blockedUntil: then the failures skipped in the window go out
+  // in a summary, instead of waiting for the next failure.
+  summaryTimer?: NodeJS.Timeout;
 }
 
 type AccountLookup =
@@ -65,10 +73,12 @@ function errorMessageOf(error: unknown): string {
 // gets nothing, and one deleted while its mail was on the way leaves an audit row without its
 // address. Each outcome leaves one log line with the type and the reason, never the address.
 @Injectable()
-export class MailService {
+export class MailService implements OnApplicationShutdown {
   private readonly logger = new Logger(MailService.name);
   private readonly operatorMail: string | undefined;
   private readonly operatorAlerts = new Map<MailType, OperatorAlertState>();
+  // The failure alerts and summaries on the way (alertsSent()).
+  private readonly pendingAlerts = new Set<Promise<unknown>>();
 
   constructor(
     @InjectRepository(Mail) private readonly mails: Repository<Mail>,
@@ -133,6 +143,18 @@ export class MailService {
       content,
     );
     return outcome === 'sent';
+  }
+
+  // Resolves when the failure alerts and summaries on the way have ended (e2e start()/close()).
+  async alertsSent(): Promise<void> {
+    await Promise.all(this.pendingAlerts);
+  }
+
+  onApplicationShutdown(): void {
+    for (const state of this.operatorAlerts.values()) {
+      clearTimeout(state.summaryTimer);
+      state.summaryTimer = undefined;
+    }
   }
 
   // send_failed needs an alert (sendToUser's job); recipient_typo, a refused address, does not.
@@ -254,40 +276,101 @@ export class MailService {
   // instead of sending a second alert. An accepted alert extends the window to the full interval
   // from its acceptance and takes the number it reported off the counter; after a failed one the
   // reservation stays as the retry delay and the counter keeps that number plus this failure.
+  // When the window of an accepted alert ends, the failures it skipped go out in a summary.
   private async alertOperatorAboutFailure(
     type: MailType,
     rowId: string | null,
   ): Promise<void> {
+    const state = this.alertStateOf(type);
+    if (state.inFlight || Date.now() < state.blockedUntil) {
+      state.skipped += 1;
+      return;
+    }
+    const id = rowId ?? 'brak (nie zapisano wiersza audytu)';
+    await this.track(
+      this.sendOperatorAlert(type, state, 1, (reported) => {
+        const skippedLine = `pominięte od poprzedniego alarmu: ${reported}`;
+        return {
+          subject: 'SubTracker: nieudana wysyłka maila',
+          text: `Nie udało się wysłać maila.\nid: ${id}\ntyp: ${type}\n${skippedLine}`,
+          html: `<p>Nie udało się wysłać maila.</p><p>id: ${escapeHtml(id)}<br>typ: ${escapeHtml(type)}<br>${escapeHtml(skippedLine)}</p>`,
+        };
+      }),
+    );
+  }
+
+  // At the end of the window of an accepted alert: the failures skipped in it, unless none were or
+  // an alert of the type is on the way. The same path as an alert: reservation, inFlight and, once
+  // accepted, a new window.
+  private sendFailureSummary(type: MailType): void {
+    const state = this.alertStateOf(type);
+    state.summaryTimer = undefined;
+    if (state.inFlight || state.skipped === 0) {
+      return;
+    }
+    void this.track(
+      this.sendOperatorAlert(type, state, 0, (reported) => {
+        const sentence =
+          'Po poprzednim alarmie kolejne maile nie zostały wysłane.';
+        const lines = [
+          `typ: ${type}`,
+          `porażki od poprzedniego alarmu: ${reported}`,
+          'Szczegóły w wierszach mail i err.log.',
+        ];
+        return {
+          subject: 'SubTracker: nieudane wysyłki maili (podsumowanie)',
+          text: [sentence, ...lines].join('\n'),
+          html: `<p>${escapeHtml(sentence)}</p><p>${lines.map(escapeHtml).join('<br>')}</p>`,
+        };
+      }),
+    );
+  }
+
+  // Kept until it ends, for alertsSent().
+  private track(alert: Promise<void>): Promise<void> {
+    this.pendingAlerts.add(alert);
+    void alert.finally(() => this.pendingAlerts.delete(alert));
+    return alert;
+  }
+
+  private alertStateOf(type: MailType): OperatorAlertState {
     let state = this.operatorAlerts.get(type);
     if (state === undefined) {
       state = { blockedUntil: 0, skipped: 0, inFlight: false };
       this.operatorAlerts.set(type, state);
     }
-    if (state.inFlight || Date.now() < state.blockedUntil) {
-      state.skipped += 1;
-      return;
-    }
+    return state;
+  }
+
+  // `failures`: what this alert adds to the counter when it is not accepted (the failure that
+  // triggered it; none for a summary).
+  private async sendOperatorAlert(
+    type: MailType,
+    state: OperatorAlertState,
+    failures: number,
+    contentFor: (reported: number) => MailContent,
+  ): Promise<void> {
     state.blockedUntil = Date.now() + OPERATOR_ALERT_RETRY_MS;
     state.inFlight = true;
     const reported = state.skipped;
 
-    const id = rowId ?? 'brak (nie zapisano wiersza audytu)';
-    const skippedLine = `pominięte od poprzedniego alarmu: ${reported}`;
     let sent: boolean;
     try {
-      sent = await this.notifyOperator({
-        subject: 'SubTracker: nieudana wysyłka maila',
-        text: `Nie udało się wysłać maila.\nid: ${id}\ntyp: ${type}\n${skippedLine}`,
-        html: `<p>Nie udało się wysłać maila.</p><p>id: ${escapeHtml(id)}<br>typ: ${escapeHtml(type)}<br>${escapeHtml(skippedLine)}</p>`,
-      });
+      sent = await this.notifyOperator(contentFor(reported));
     } finally {
       state.inFlight = false;
     }
     if (sent) {
       state.blockedUntil = Date.now() + OPERATOR_ALERT_INTERVAL_MS;
       state.skipped -= reported;
+      clearTimeout(state.summaryTimer);
+      state.summaryTimer = setTimeout(
+        () => this.sendFailureSummary(type),
+        OPERATOR_ALERT_INTERVAL_MS,
+      );
+      state.summaryTimer.unref();
     } else {
-      state.skipped += 1;
+      state.skipped += failures;
     }
   }
 }

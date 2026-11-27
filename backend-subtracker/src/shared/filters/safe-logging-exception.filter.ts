@@ -9,21 +9,18 @@ import { ConfigService } from '@nestjs/config';
 import { BaseExceptionFilter } from '@nestjs/core';
 import { QueryFailedError } from 'typeorm';
 import { type EnvConfig, envFromConfig } from '../../config/env.js';
+import { RequestFailureMonitor } from '../alerts/request-failure-monitor.js';
 import { failureCodeOf } from '../database/failure-code.js';
-import { type Denial, denialOf, formatDenial } from '../logging/denial.js';
+import { type Denial, denialOf } from '../logging/denial.js';
+import { DenialLog } from '../logging/denial-log.js';
 import { safeStack } from '../logging/log-format.js';
 import {
   describeRequest,
   type RequestWithContext,
+  requestParts,
 } from '../logging/request-context.js';
-import { FixedWindowLimiter } from '../rate-limit/fixed-window-limiter.js';
 
 const UNKNOWN_ERROR_MESSAGE = 'Internal server error';
-
-// At most this many denial lines per code in a window; the rest are counted and reported with the
-// first line of the next window.
-export const DENIAL_LOG_LIMIT = 10;
-export const DENIAL_LOG_WINDOW_MS = 60_000;
 
 // Nest 12 refuses a cross-site request in its own middleware and hands a ForbiddenException with
 // one of these messages to this filter; there is no hook to learn the reason otherwise. The texts
@@ -96,20 +93,20 @@ function csrfDenial(
 // Nest's default filter logs the whole error object: the parameters of a failed query, which hold
 // e-mail addresses, or the raw body of a refused request. This one logs server errors only (an
 // HttpException with a 5xx status too), as the request's method, route template, user and id plus
-// the message and code (only the code of a failed query), and the stack under LOG_ERROR_STACKS. A client error is logged only when it
-// carries a denial (withDenial) or is a CSRF refusal: one `warn` line in the `Denials` context, at
-// most DENIAL_LOG_LIMIT per code a minute. Responses stay the same as the default's.
+// the message and code (only the code of a failed query), and the stack under LOG_ERROR_STACKS;
+// each one also counts towards the operator alert of its route (RequestFailureMonitor). A client
+// error is logged only when it carries a denial (withDenial) or is a CSRF refusal, through
+// DenialLog. Responses stay the same as the default's.
 @Catch()
 export class SafeLoggingExceptionFilter extends BaseExceptionFilter {
   private readonly logger = new Logger('ExceptionsHandler');
-  private readonly denialLogger = new Logger('Denials');
-  private readonly denialLimiter = new FixedWindowLimiter({
-    limit: DENIAL_LOG_LIMIT,
-    windowMs: DENIAL_LOG_WINDOW_MS,
-  });
   private readonly logStacks: boolean;
 
-  constructor(config: ConfigService<EnvConfig, true>) {
+  constructor(
+    config: ConfigService<EnvConfig, true>,
+    private readonly denialLog: DenialLog,
+    private readonly monitor: RequestFailureMonitor,
+  ) {
     super();
     this.logStacks = envFromConfig(config).LOG_ERROR_STACKS;
   }
@@ -163,6 +160,10 @@ export class SafeLoggingExceptionFilter extends BaseExceptionFilter {
     } else {
       this.logger.error(line);
     }
+    if (request !== undefined) {
+      const { method, route } = requestParts(request);
+      this.monitor.serverError(method, route);
+    }
   }
 
   private logDenial(
@@ -170,21 +171,8 @@ export class SafeLoggingExceptionFilter extends BaseExceptionFilter {
     status: number,
     request: RequestWithContext | undefined,
   ): void {
-    if (denial === undefined) {
-      return;
+    if (denial !== undefined) {
+      this.denialLog.record(denial, request, status);
     }
-    const { allowed, suppressedInPreviousWindow } = this.denialLimiter.take(
-      denial.code,
-      Date.now(),
-    );
-    if (!allowed) {
-      return;
-    }
-    const line = formatDenial(denial, status, describeRequest(request));
-    this.denialLogger.warn(
-      suppressedInPreviousWindow > 0
-        ? `${line} (suppressed ${suppressedInPreviousWindow} in the previous window)`
-        : line,
-    );
   }
 }

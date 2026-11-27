@@ -12,11 +12,13 @@ import { buildDatabaseOptions } from './database/database.options.js';
 import { HealthController } from './health/health.controller.js';
 import { JobsModule } from './jobs/jobs.module.js';
 import { MailModule } from './mail/mail.module.js';
+import { RequestFailureMonitor } from './shared/alerts/request-failure-monitor.js';
 import {
   DEPLOYED_VERSION,
   readDeployedVersion,
 } from './shared/deploy/deploy-info.js';
 import { SafeLoggingExceptionFilter } from './shared/filters/safe-logging-exception.filter.js';
+import { DenialLog } from './shared/logging/denial-log.js';
 import { LoggingValidationPipe } from './shared/validation/validation-pipe.js';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
 import { UsersModule } from './users/users.module.js';
@@ -59,6 +61,10 @@ import { UsersModule } from './users/users.module.js';
         transform: true,
       }),
     },
+    // Alerts the operator about a series of 5xx answers or denials (OPERATOR_ALERTS of MailModule),
+    // and the one writer of denial lines; both used by the filter below.
+    RequestFailureMonitor,
+    DenialLog,
     { provide: APP_FILTER, useClass: SafeLoggingExceptionFilter },
   ],
 })

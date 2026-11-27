@@ -6,21 +6,21 @@ export interface FixedWindowLimiterOptions {
 
 export interface LimiterDecision {
   allowed: boolean;
-  // How many calls of the key the previous window refused. Above 0 only on the first allowed call
-  // of a new window, so the caller reports the count once.
-  suppressedInPreviousWindow: number;
+  // When the window of this call ends: the caller drains the refused calls then.
+  windowEndsAt: number;
 }
 
 interface KeyWindow {
   start: number;
   allowed: number;
   suppressed: number;
-  // Refused in the window before this one and not reported yet.
+  // Refused in windows that have ended and not drained yet (a call opened a new window first).
   carried: number;
 }
 
 // At most `limit` calls per key in a fixed window, which starts with the first call of the key
-// (and, after it ends, with the next call). The time comes from the caller, so tests set it.
+// (and, after it ends, with the next call). Refused calls are counted until drain() reports them
+// once after their window ends. The time comes from the caller, so tests set it.
 // Keys are kept in memory and never removed: use it for a closed set of keys, never for values
 // from a client.
 export class FixedWindowLimiter {
@@ -47,18 +47,33 @@ export class FixedWindowLimiter {
         start: now,
         allowed: 0,
         suppressed: 0,
-        carried: previous?.suppressed ?? 0,
+        carried: (previous?.carried ?? 0) + (previous?.suppressed ?? 0),
       };
       this.windows.set(key, window);
     }
+    const windowEndsAt = window.start + this.windowMs;
 
     if (window.allowed >= this.limit) {
       window.suppressed += 1;
-      return { allowed: false, suppressedInPreviousWindow: 0 };
+      return { allowed: false, windowEndsAt };
     }
     window.allowed += 1;
-    const suppressedInPreviousWindow = window.carried;
+    return { allowed: true, windowEndsAt };
+  }
+
+  // The calls refused in windows of the key that have ended by `now`, reset to 0, so each is
+  // reported once. A window still open keeps its count.
+  drain(key: string, now: number): number {
+    const window = this.windows.get(key);
+    if (window === undefined) {
+      return 0;
+    }
+    let refused = window.carried;
     window.carried = 0;
-    return { allowed: true, suppressedInPreviousWindow };
+    if (now - window.start >= this.windowMs) {
+      refused += window.suppressed;
+      window.suppressed = 0;
+    }
+    return refused;
   }
 }
