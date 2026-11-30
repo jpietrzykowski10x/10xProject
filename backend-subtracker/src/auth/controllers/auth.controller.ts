@@ -85,6 +85,10 @@ export class AuthController {
     // cookie at all is the normal visit of a guest and leaves nothing. The refused cookie is
     // cleared, so the same browser does not repeat the denial on every visit. The answer stays
     // `user: null` either way.
+    // The clearing Set-Cookie takes effect only on a call from the browser: when the SSR guestGuard
+    // forwards the cookie, this answer goes to the SSR server, not to the browser, so the browser's
+    // own next call clears it. Accepted race: an answer to a call with an old cookie that arrives
+    // after another tab has just signed in clears the new cookie too; the cost is one extra sign-in.
     if (result.reason !== 'session_missing') {
       this.sessions.clearCookie(response);
       this.denials.record(

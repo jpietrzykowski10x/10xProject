@@ -142,7 +142,7 @@ Ręczne: 1.5, 2.4, 2.5, 3.4–3.6, 4.5, 5.5 i 5.6 wykonane z dowodami w sesji. O
 - **Location**: backend-subtracker/src/mail/services/mail.service.ts (sendFailureSummary)
 - **Detail**: Gdy samo podsumowanie nie zostanie przyjęte, licznik pominiętych czeka na kolejną porażkę maila użytkownika, która może nie przyjść.
 - **Fix**: Przy nieprzyjętym podsumowaniu zaplanować ponowienie po `OPERATOR_ALERT_RETRY_MS`.
-- **Decision**: FIXED: nieprzyjęte podsumowanie ponawiane po OPERATOR_ALERT_RETRY_MS (jak alarmy: bez limitu, co minutę, dopóki SMTP operatora leży)
+- **Decision**: FIXED: nieprzyjęte podsumowanie ponawiane po OPERATOR_ALERT_RETRY_MS (co minutę) — ZASTĄPIONE przez c52b1b1: ponowienie po 15 min, dwa razy dłużej, najwyżej co 6 h
 
 ### F8 — `/health` robi 3 zapytania na job (12 na wywołanie, publicznie)
 

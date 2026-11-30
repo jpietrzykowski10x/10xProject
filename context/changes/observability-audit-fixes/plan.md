@@ -782,7 +782,7 @@ Dokumenty opisują nowe zachowanie, a punkt 8 audytu zostaje zapisany w backlogu
 - [x] 3.4 Lokalnie trzy restarty w godzinę dają alarm, restart po ops-finished się nie liczy — 5f1d7ff
 - [x] 3.5 Lokalnie stan bez prawa zapisu daje mail tylko w minucie < 5 — 5f1d7ff
 - [x] 3.6 Lokalnie stary heartbeat daje przebieg watchdog-liveness failed i mail — 5f1d7ff
-- [ ] 3.7 Na serwerze klucz w shared/.env, scp skryptów, bootId w /health i świeży heartbeat
+- [x] 3.7 Na serwerze klucz w shared/.env, scp skryptów, bootId w /health i świeży heartbeat
 
 ### Phase 4: Diagnoza bez danych osobowych
 
