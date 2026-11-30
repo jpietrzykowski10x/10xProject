@@ -830,10 +830,10 @@ Dokumenty opisują nowe zachowanie, a punkt 8 audytu zostaje zapisany w backlogu
 
 #### Automated
 
-- [x] 7.1 Pełna weryfikacja obu aplikacji przechodzi
-- [x] 7.2 Każdy nowy kod odmowy jest opisany w backend-patterns.md
+- [x] 7.1 Pełna weryfikacja obu aplikacji przechodzi — 702aafb
+- [x] 7.2 Każdy nowy kod odmowy jest opisany w backend-patterns.md — 702aafb
 
 #### Manual
 
-- [x] 7.3 CLAUDE.md i backend-patterns.md nie przeczą sobie w sprawie odmów z odpowiedzi 200
+- [x] 7.3 CLAUDE.md i backend-patterns.md nie przeczą sobie w sprawie odmów z odpowiedzi 200 — 702aafb
 - [ ] 7.4 Po merge'u deploy, kroki serwerowe i po dobie /health.jobs same ok
