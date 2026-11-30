@@ -72,9 +72,13 @@ async function api(token, method, path, body) {
   return response.status === 204 ? undefined : response.json();
 }
 
+// Ids of the categories this run made, so the cleanup removes those and nothing else.
+const createdCategoryIds = [];
+
 async function trial(browser, token, viewport) {
   const categoryName = `Próba ${viewport.name} ${Date.now()}`;
   const category = await api(token, 'POST', '/categories', { name: categoryName });
+  createdCategoryIds.push(category.id);
   const context = await browser.newContext({
     userAgent: USER_AGENT,
     viewport: { width: viewport.width, height: viewport.height },
@@ -148,16 +152,21 @@ try {
 } finally {
   await browser?.close();
   if (userId !== undefined) {
+    // Only what this run made. A subscription exists only if a save unexpectedly succeeded: it
+    // has this run's name and one of its categories.
     const subscriptions = await db.query(
-      'DELETE FROM subscription WHERE user_id = $1 AND name = $2',
-      [userId, SUBSCRIPTION_NAME],
+      'DELETE FROM subscription WHERE user_id = $1 AND name = $2 AND category_id = ANY($3::uuid[])',
+      [userId, SUBSCRIPTION_NAME, createdCategoryIds],
     );
-    // Only what a run that stopped half-way left behind: a finished run deleted its category through
-    // the API. category_setting goes first (its foreign key has no cascade).
-    const leftover = `SELECT id FROM category WHERE user_id = $1 AND name LIKE 'Próba %'
-         AND NOT EXISTS (SELECT 1 FROM subscription s WHERE s.category_id = category.id)`;
-    await db.query(`DELETE FROM category_setting WHERE category_id IN (${leftover})`, [userId]);
-    const categories = await db.query(`DELETE FROM category WHERE id IN (${leftover})`, [userId]);
+    // A finished trial deleted its category through the API; this removes one a run that stopped
+    // half-way left behind. category_setting goes first (its foreign key has no cascade).
+    await db.query('DELETE FROM category_setting WHERE category_id = ANY($1::uuid[])', [
+      createdCategoryIds,
+    ]);
+    const categories = await db.query(
+      'DELETE FROM category WHERE user_id = $1 AND id = ANY($2::uuid[])',
+      [userId, createdCategoryIds],
+    );
     const sessions = await db.query('DELETE FROM session WHERE user_agent = $1', [USER_AGENT]);
     console.log(
       `cleanup: ${subscriptions.rowCount} subscription(s), ${categories.rowCount} category(ies), ${sessions.rowCount} session(s) removed`,

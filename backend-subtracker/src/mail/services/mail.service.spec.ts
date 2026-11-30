@@ -380,24 +380,191 @@ describe('MailService', () => {
         expect(lastAlert()?.text).toContain(`typ: ${MailType.TRIAL_REMINDER}`);
       });
 
-      it('retries a failed alert after the retry delay, not the interval, and reports the failures it lost', async () => {
+      it('retries a failed alert after 15 min, not a minute, and reports the failures it lost', async () => {
         const { service, alerts, lastAlert, setOperatorUp } = failingSetup();
         setOperatorUp(false);
 
+        // The first failure after a calm period alerts at once.
         await fail(service);
         expect(alerts()).toBe(1);
 
         setOperatorUp(true);
-        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_RETRY_MS - 1000);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_RETRY_MS);
+        await fail(service);
+        await vi.advanceTimersByTimeAsync(
+          SUMMARY_RETRY_FIRST_MS - OPERATOR_ALERT_RETRY_MS - 1000,
+        );
         await fail(service);
         expect(alerts()).toBe(1);
 
         await vi.advanceTimersByTimeAsync(1000);
         await fail(service);
         expect(alerts()).toBe(2);
-        // The failure of the lost alert and the one skipped after it.
+        // The failure of the lost alert and the two skipped after it.
         expect(lastAlert()?.text).toContain(
-          'pominięte od poprzedniego alarmu: 2',
+          'pominięte od poprzedniego alarmu: 3',
+        );
+      });
+
+      // Failures every minute while the alert mailbox is down too: the user traffic retries alerts.
+      async function failEveryMinuteFor(
+        service: MailService,
+        minutes: number,
+      ): Promise<void> {
+        for (let i = 0; i < minutes; i++) {
+          await fail(service);
+          await vi.advanceTimersByTimeAsync(60_000);
+        }
+      }
+
+      it('doubles the delay after every failed alert, up to 6 h: ~8 attempts a day instead of 1440', async () => {
+        const { service, alerts, setOperatorUp } = failingSetup();
+        setOperatorUp(false);
+        const attemptsAt: number[] = [];
+        const start = Date.now();
+        let seen = 0;
+
+        for (let minute = 0; minute < 24 * 60; minute++) {
+          await fail(service);
+          if (alerts() > seen) {
+            seen = alerts();
+            attemptsAt.push((Date.now() - start) / 60_000);
+          }
+          await vi.advanceTimersByTimeAsync(60_000);
+        }
+
+        // 0, +15, +30, +60, +120, +240, then every 360 min.
+        expect(attemptsAt).toEqual([0, 15, 45, 105, 225, 465, 825, 1185]);
+        expect(alerts()).toBe(8);
+      });
+
+      it('resets the alert back-off once an alert is accepted', async () => {
+        const { service, alerts, lastAlert, setOperatorUp } = failingSetup();
+        setOperatorUp(false);
+        await failEveryMinuteFor(service, 46);
+        // Attempts at 0, 15 and 45 min: the next one would wait 60 min.
+        expect(alerts()).toBe(3);
+
+        setOperatorUp(true);
+        await vi.advanceTimersByTimeAsync(60 * 60_000);
+        await fail(service);
+        expect(alerts()).toBe(4);
+        expect(lastAlert()?.subject).toBe('SubTracker: nieudana wysyłka maila');
+
+        // Accepted: a new 15 min window, then a failure alerts at once again.
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        await fail(service);
+        expect(alerts()).toBe(5);
+        setOperatorUp(false);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        await fail(service);
+        expect(alerts()).toBe(6);
+        // One failed attempt after the reset: blocked for 15 min, not 120.
+        await vi.advanceTimersByTimeAsync(SUMMARY_RETRY_FIRST_MS);
+        await fail(service);
+        expect(alerts()).toBe(7);
+      });
+
+      it('resets the alert back-off once a summary is accepted', async () => {
+        const { service, alerts, lastAlert, setOperatorUp } = failingSetup();
+        // An accepted alert, two failures to summarise, then the mailbox goes down.
+        await fail(service);
+        await fail(service);
+        setOperatorUp(false);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        // The summary failed; a failure 2 min later tries an alert, which fails too.
+        await vi.advanceTimersByTimeAsync(2 * 60_000);
+        await fail(service);
+        expect(alerts()).toBe(3);
+
+        // The summary retry (15 min after it failed) is accepted.
+        setOperatorUp(true);
+        await vi.advanceTimersByTimeAsync(SUMMARY_RETRY_FIRST_MS - 2 * 60_000);
+        expect(alerts()).toBe(4);
+        expect(lastAlert()?.subject).toBe(
+          'SubTracker: nieudane wysyłki maili (podsumowanie)',
+        );
+
+        // Both counters are back to 0: after its window, a failure alerts at once and a failed
+        // alert blocks for 15 min again.
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        setOperatorUp(false);
+        await fail(service);
+        expect(alerts()).toBe(5);
+        await vi.advanceTimersByTimeAsync(SUMMARY_RETRY_FIRST_MS);
+        await fail(service);
+        expect(alerts()).toBe(6);
+      });
+
+      it('lets a failed summary never shorten the block left by failed alerts', async () => {
+        const { service, alerts, setOperatorUp } = failingSetup();
+        await fail(service);
+        await fail(service);
+        setOperatorUp(false);
+        // The summary fails at 15 min and blocks alerts for a minute only.
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        expect(alerts()).toBe(2);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_RETRY_MS);
+        // Alert attempt fails: blocked 15 min.
+        await fail(service);
+        expect(alerts()).toBe(3);
+        // The summary retry (15 min after it failed, 14 min from here) fails too; the alert block
+        // keeps its end (15 min from the failed alert).
+        await vi.advanceTimersByTimeAsync(
+          SUMMARY_RETRY_FIRST_MS - OPERATOR_ALERT_RETRY_MS,
+        );
+        expect(alerts()).toBe(4);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_RETRY_MS - 1000);
+        await fail(service);
+        expect(alerts()).toBe(4);
+        await vi.advanceTimersByTimeAsync(1000);
+        await fail(service);
+        expect(alerts()).toBe(5);
+      });
+
+      it('tries the summary again when its timer finds an alert on the way, so a failed alert loses no count', async () => {
+        const { service, send, alerts, lastAlert } = failingSetup();
+        await fail(service);
+        await fail(service);
+        expect(alerts()).toBe(1);
+
+        // The window ends; a failure starts an alert at that very moment, and the summary timer
+        // fires while the alert is on the way. The alert then fails.
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS - 1);
+        let rejectAlert: () => void = () => undefined;
+        send.mockImplementationOnce(() =>
+          Promise.reject(new Error('smtp down')),
+        );
+        send.mockImplementationOnce(
+          () =>
+            new Promise<void>((_, reject) => {
+              rejectAlert = () => reject(new Error('smtp down'));
+            }),
+        );
+        // The clock reaches the end of the window before the summary timer runs.
+        vi.setSystemTime(Date.now() + 1);
+        const failing = fail(service);
+        // Microtasks only: vi.waitFor would run the summary timer before the alert starts.
+        for (let i = 0; i < 50 && alerts() < 2; i++) {
+          await Promise.resolve();
+        }
+        expect(alerts()).toBe(2);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(alerts()).toBe(2);
+        rejectAlert();
+        await failing;
+
+        // The summary goes 15 min later with the failures nothing else reported.
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS - 1);
+        expect(alerts()).toBe(2);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(alerts()).toBe(3);
+        expect(lastAlert()?.subject).toBe(
+          'SubTracker: nieudane wysyłki maili (podsumowanie)',
+        );
+        // The one skipped before and the failure of the lost alert.
+        expect(lastAlert()?.text).toContain(
+          'porażki od poprzedniego alarmu: 2',
         );
       });
 
