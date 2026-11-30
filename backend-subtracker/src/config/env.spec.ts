@@ -336,3 +336,15 @@ describe('envFromConfig', () => {
     expect(env.SESSION_COOKIE_DOMAIN).toBeUndefined();
   });
 });
+
+describe('WATCHDOG_HEARTBEAT_FILE', () => {
+  it('is optional and trimmed', () => {
+    expect(validateEnv(devEnv).WATCHDOG_HEARTBEAT_FILE).toBeUndefined();
+    expect(
+      validateEnv({
+        ...prodEnv,
+        WATCHDOG_HEARTBEAT_FILE: ' /home/x/heartbeat ',
+      }).WATCHDOG_HEARTBEAT_FILE,
+    ).toBe('/home/x/heartbeat');
+  });
+});

@@ -632,8 +632,8 @@ describe('JobRunService', () => {
           },
         ],
       ]);
-      // One query per job, and two more for the job that has a run.
-      expect(runs.findOne).toHaveBeenCalledTimes(5);
+      // One query per job (4), and two more for the job that has a run.
+      expect(runs.findOne).toHaveBeenCalledTimes(6);
     });
 
     it('adds when the latest cron run and the earliest run of the job ended', async () => {

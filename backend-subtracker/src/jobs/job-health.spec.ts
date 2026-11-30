@@ -37,6 +37,7 @@ describe('jobHealth', () => {
           'subscription-lifecycle': RECENT,
           'auth-cleanup': RECENT,
           'trial-reminder': RECENT,
+          'watchdog-liveness': RECENT,
         }),
         NOW,
       ),
@@ -44,6 +45,7 @@ describe('jobHealth', () => {
       'subscription-lifecycle': 'ok',
       'auth-cleanup': 'ok',
       'trial-reminder': 'ok',
+      'watchdog-liveness': 'ok',
     });
   });
 
@@ -52,6 +54,7 @@ describe('jobHealth', () => {
       'subscription-lifecycle': 'stale',
       'auth-cleanup': 'ok',
       'trial-reminder': 'stale',
+      'watchdog-liveness': 'stale',
     });
   });
 

@@ -760,28 +760,28 @@ Dokumenty opisują nowe zachowanie, a punkt 8 audytu zostaje zapisany w backlogu
 
 #### Automated
 
-- [x] 2.1 Migracja wygenerowana i zastosowana na subtracker-db, bez dalszych różnic
-- [x] 2.2 Testy jednostkowe i e2e API przechodzą
-- [x] 2.3 Lint i build API przechodzą
+- [x] 2.1 Migracja wygenerowana i zastosowana na subtracker-db, bez dalszych różnic — c9423d9
+- [x] 2.2 Testy jednostkowe i e2e API przechodzą — c9423d9
+- [x] 2.3 Lint i build API przechodzą — c9423d9
 
 #### Manual
 
-- [x] 2.4 Przegląd pliku migracji
-- [x] 2.5 Lokalnie zgubiony alarm daje unalerted i mail watchdoga
+- [x] 2.4 Przegląd pliku migracji — c9423d9
+- [x] 2.5 Lokalnie zgubiony alarm daje unalerted i mail watchdoga — c9423d9
 
 ### Phase 3: Watchdog odporny na siebie
 
 #### Automated
 
-- [ ] 3.1 Testy jednostkowe i e2e API przechodzą
-- [ ] 3.2 Lint i build API przechodzą
-- [ ] 3.3 Skrypty deployu przechodzą sh -n i shellcheck
+- [x] 3.1 Testy jednostkowe i e2e API przechodzą
+- [x] 3.2 Lint i build API przechodzą
+- [x] 3.3 Skrypty deployu przechodzą sh -n i shellcheck
 
 #### Manual
 
-- [ ] 3.4 Lokalnie trzy restarty w godzinę dają alarm, restart po ops-finished się nie liczy
-- [ ] 3.5 Lokalnie stan bez prawa zapisu daje mail tylko w minucie < 5
-- [ ] 3.6 Lokalnie stary heartbeat daje przebieg watchdog-liveness failed i mail
+- [x] 3.4 Lokalnie trzy restarty w godzinę dają alarm, restart po ops-finished się nie liczy
+- [x] 3.5 Lokalnie stan bez prawa zapisu daje mail tylko w minucie < 5
+- [x] 3.6 Lokalnie stary heartbeat daje przebieg watchdog-liveness failed i mail
 - [ ] 3.7 Na serwerze klucz w shared/.env, scp skryptów, bootId w /health i świeży heartbeat
 
 ### Phase 4: Diagnoza bez danych osobowych

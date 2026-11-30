@@ -22,6 +22,8 @@ export interface WatchdogMailInput {
   jobs?: JobsProblem;
   // The `api` target only: the API answered, but /health reports the database as down.
   databaseDown?: boolean;
+  // The `restarts` target only: restarts counted in the last hour and the version /health gave.
+  restarts?: { count: number; version: string | undefined };
 }
 
 export type JobsProblem =
@@ -29,10 +31,24 @@ export type JobsProblem =
   | { kind: 'unalerted'; jobs: string[] }
   | { kind: 'unreadable' };
 
-const TARGET_NAMES: Record<Exclude<WatchdogTarget, 'jobs'>, string> = {
+const TARGET_NAMES: Record<
+  Exclude<WatchdogTarget, 'jobs' | 'restarts'>,
+  string
+> = {
   api: 'API',
   frontend: 'Frontend',
 };
+
+function restartsSubjectOf(action: WatchdogMailAction): string {
+  switch (action) {
+    case 'alert-down':
+      return 'SubTracker: API restartuje się w pętli';
+    case 'remind-down':
+      return 'SubTracker: API nadal restartuje się w pętli';
+    case 'recovered':
+      return 'SubTracker: API przestało się restartować';
+  }
+}
 
 function jobsSubjectOf(problem: JobsProblem | undefined): string {
   switch (problem?.kind) {
@@ -52,6 +68,9 @@ function subjectOf(input: WatchdogMailInput): string {
     }
     const problem = jobsSubjectOf(input.jobs);
     return `SubTracker: ${input.action === 'remind-down' ? 'nadal ' : ''}${problem}`;
+  }
+  if (input.target === 'restarts') {
+    return restartsSubjectOf(input.action);
   }
   const name = TARGET_NAMES[input.target];
   if (input.databaseDown === true && input.action !== 'recovered') {
@@ -119,11 +138,54 @@ export function watchdogMail(input: WatchdogMailInput): MailContent {
       'przyczyna: API odpowiada, ale /health zgłasza niedziałającą bazę danych (db: error)',
     );
   }
-  const sentence = sentenceOf(input.action);
+  if (input.restarts !== undefined) {
+    lines.push(
+      `restarty API w ostatniej godzinie: ${input.restarts.count}`,
+      `wersja: ${input.restarts.version ?? 'nieznana'}`,
+    );
+    if (input.action !== 'recovered') {
+      lines.push('przyczyna restartów: szczegóły w err.log (linie Fatal)');
+    }
+  }
+  return composeMail(subjectOf(input), sentenceOf(input.action), lines);
+}
+
+function composeMail(
+  subject: string,
+  sentence: string,
+  lines: string[],
+): MailContent {
   const footer = 'Szczegóły w logu watchdoga i w logach aplikacji na serwerze.';
   return {
-    subject: subjectOf(input),
+    subject,
     text: `${sentence}\n${lines.join('\n')}\n${footer}`,
     html: `<p>${escapeHtml(sentence)}</p><p>${lines.map(escapeHtml).join('<br>')}</p><p>${escapeHtml(footer)}</p>`,
   };
+}
+
+export interface PersistFailureMailInput {
+  // The `errno` code of the failed read or write (e.g. EACCES), or `damaged` for a state file that
+  // is not valid JSON. Never a path: it names the home directory.
+  error: string;
+  // The targets down in this run: their own alerts may never come, as the failure count is lost.
+  down: WatchdogTarget[];
+  now: Date;
+}
+
+// The mail about a state file the watchdog cannot read or write: without it no failure is ever
+// counted up to an alert. Sent at most once an hour (runWatchdog), never with a path.
+export function persistFailureMail(
+  input: PersistFailureMailInput,
+): MailContent {
+  const lines = [
+    `błąd: ${input.error}`,
+    `cele, które teraz nie działają: ${input.down.length > 0 ? input.down.join(', ') : 'brak'}`,
+    `teraz: ${timeOf(input.now.toISOString())}`,
+    'Do naprawy uprawnień albo miejsca na dysku watchdog nie policzy kolejnych porażek ani nie wyśle alarmów o nich.',
+  ];
+  return composeMail(
+    'SubTracker: watchdog nie może zapisać stanu',
+    'Watchdog nie może odczytać albo zapisać pliku stanu (state.json).',
+    lines,
+  );
 }

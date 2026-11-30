@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { AuthCleanupScheduler } from '../../src/auth/auth-cleanup.scheduler.js';
+import { WatchdogLivenessScheduler } from '../../src/health/watchdog-liveness.scheduler.js';
 import { JOB_NAMES } from '../../src/jobs/job-run.types.js';
 import { MailService } from '../../src/mail/services/mail.service.js';
 import { SubscriptionLifecycleService } from '../../src/subscriptions/services/subscription-lifecycle.service.js';
@@ -36,13 +37,14 @@ describe('Health — job state (e2e)', () => {
     ((await http().get('/health').expect(200)).body as { jobs: unknown }).jobs;
 
   beforeAll(async () => {
-    // start() awaits the startup runs of the lifecycle job and the cleanup, and waits for the
+    // start() awaits the startup runs of the lifecycle job, the cleanup and the watchdog check, and waits for the
     // background startup run of the trial reminders: each job has a fresh finished run. A cron
     // run of each job as well, so an old cron row of an earlier local run cannot make a job stale.
     await e2e.start();
     await e2e.app.get(SubscriptionLifecycleScheduler).daily();
     await e2e.app.get(AuthCleanupScheduler).daily();
     await e2e.app.get(TrialReminderScheduler).daily();
+    await e2e.app.get(WatchdogLivenessScheduler).periodic();
   });
 
   afterAll(async () => {
@@ -57,6 +59,7 @@ describe('Health — job state (e2e)', () => {
       db: 'ok',
       // The e2e app runs in backend-subtracker/, which has no .deploy-info.
       version: 'dev',
+      bootId: expect.any(String),
       jobs: Object.fromEntries(JOB_NAMES.map((job) => [job, 'ok'])),
     });
   });
@@ -73,6 +76,7 @@ describe('Health — job state (e2e)', () => {
         status: 'ok',
         db: 'ok',
         version: 'dev',
+        bootId: expect.any(String),
         jobs: Object.fromEntries(JOB_NAMES.map((job) => [job, 'stale'])),
       });
     } finally {
@@ -140,6 +144,7 @@ describe('Health — job state (e2e)', () => {
         'subscription-lifecycle': 'unalerted',
         'auth-cleanup': 'ok',
         'trial-reminder': 'ok',
+        'watchdog-liveness': 'ok',
       });
     });
 
@@ -150,7 +155,33 @@ describe('Health — job state (e2e)', () => {
         'subscription-lifecycle': 'failed',
         'auth-cleanup': 'ok',
         'trial-reminder': 'ok',
+        'watchdog-liveness': 'ok',
       });
     });
+  });
+});
+
+describe('Health — bootId (e2e)', () => {
+  const e2e = createE2eApp({ addressPrefix: 'e2e-health-boot-' });
+
+  beforeAll(async () => {
+    await e2e.start();
+  });
+
+  afterAll(async () => {
+    await e2e.close();
+  });
+
+  // X2: the watchdog counts restarts by it, so it must stay the same between two answers of one
+  // process and give nothing away (no time, no pid).
+  it('gives the same UUID on every answer of one process', async () => {
+    const first = await e2e.http().get('/health').expect(200);
+    const second = await e2e.http().get('/health').expect(200);
+
+    const bootId = (first.body as { bootId: string }).bootId;
+    expect(bootId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+    expect((second.body as { bootId: string }).bootId).toBe(bootId);
   });
 });

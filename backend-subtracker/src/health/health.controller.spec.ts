@@ -5,10 +5,12 @@ import { DataSource, QueryFailedError } from 'typeorm';
 import { JobRunService } from '../jobs/job-run.service.js';
 import type { JobName, LatestJobRun } from '../jobs/job-run.types.js';
 import { DEPLOYED_VERSION } from '../shared/deploy/deploy-info.js';
+import { BOOT_ID } from '../shared/process/boot-id.js';
 import { HealthController } from './health.controller.js';
 
 describe('HealthController', () => {
   const version = '79acd8a0123456789abcdef0123456789abcdef0';
+  const bootId = '5f0c7e2a-1b3d-4c5e-8f9a-0b1c2d3e4f50';
   let controller: HealthController;
   const query = vi.fn<(sql: string) => Promise<unknown>>();
   const latestFinished = vi.fn<() => Promise<Map<JobName, LatestJobRun>>>();
@@ -31,6 +33,7 @@ describe('HealthController', () => {
         { provide: JobRunService, useValue: { latestFinished } },
         // The version reaches the constructor through its token, read once at startup.
         { provide: DEPLOYED_VERSION, useValue: version },
+        { provide: BOOT_ID, useValue: bootId },
       ],
     }).compile();
 
@@ -73,10 +76,12 @@ describe('HealthController', () => {
       status: 'ok',
       db: 'ok',
       version,
+      bootId,
       jobs: {
         'subscription-lifecycle': 'ok',
         'auth-cleanup': 'failed',
         'trial-reminder': 'stale',
+        'watchdog-liveness': 'stale',
       },
     });
     expect(query).toHaveBeenCalledWith('SELECT 1');
@@ -90,6 +95,7 @@ describe('HealthController', () => {
       status: 'error',
       db: 'error',
       version,
+      bootId,
     });
     expect(status).toHaveBeenCalledWith(HttpStatus.SERVICE_UNAVAILABLE);
     expect(latestFinished).not.toHaveBeenCalled();
@@ -105,6 +111,7 @@ describe('HealthController', () => {
       status: 'ok',
       db: 'ok',
       version,
+      bootId,
     });
     expect(status).not.toHaveBeenCalled();
     expect(logError).toHaveBeenCalledExactlyOnceWith(

@@ -33,7 +33,14 @@ if ! mkdir "$LOCK" 2>/dev/null; then
   echo "rollback: another deploy, rollback or restore of $APP is running ($LOCK exists; rmdir it if stale)" >&2
   exit 1
 fi
-trap 'rmdir "$LOCK"' EXIT
+# With the lock released, tell the watchdog (watchdog.sh) that the api restart
+# it may see next was planned. Only when its directory exists; never fails.
+mark_ops_finished() {
+  if [ "$APP" = api ] && [ -d "$HOME/apps/subtracker/watchdog" ]; then
+    touch "$HOME/apps/subtracker/watchdog/ops-finished" 2>/dev/null || true
+  fi
+}
+trap 'rmdir "$LOCK"; mark_ops_finished' EXIT
 trap 'exit 1' INT TERM HUP
 export SUBTRACKER_LOCKED=1
 

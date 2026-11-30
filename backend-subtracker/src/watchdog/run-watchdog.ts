@@ -1,24 +1,44 @@
+import { dirname, join } from 'node:path';
 import type { JobHealth } from '../jobs/job-health.js';
 import { JOB_NAMES } from '../jobs/job-run.types.js';
 import type { MailContent } from '../mail/mail.types.js';
-import { type JobsProblem, watchdogMail } from './watchdog-mail.js';
+import { APP_TIME_ZONE } from '../shared/date/calendar-day.js';
+import {
+  type JobsProblem,
+  persistFailureMail,
+  watchdogMail,
+} from './watchdog-mail.js';
 import {
   type Decision,
+  RESTARTS_FAILURES_BEFORE_ALERT,
+  type RestartLog,
+  type RestartsState,
   type TargetState,
   WATCHDOG_TARGETS,
   type WatchdogState,
   type WatchdogTarget,
+  countRestarts,
   decide,
   keepUnsent,
+  restartsHealthy,
 } from './watchdog-policy.js';
 
 // A check that gets no answer within this time counts as a failure.
 export const WATCHDOG_TIMEOUT_MS = 5_000;
 
+// The mail about a state file that cannot be read or written goes out only from a run whose minute
+// (in APP_TIME_ZONE) is below this: with a run every 5 minutes, about once an hour.
+export const PERSIST_MAIL_BEFORE_MINUTE = 5;
+
 export interface WatchdogConfig {
   apiPort: number;
   frontendPort: number;
   stateFile: string;
+  // Touched at the end of every run; the API's watchdog-liveness job checks its age.
+  heartbeatFile: string;
+  // Touched by deploy.sh, rollback.sh and restore-db.sh when they release the lock: a restart
+  // before its mtime was planned and does not count.
+  opsFinishedFile: string;
 }
 
 // The answer to a GET, or undefined when there was none (refused, timed out). `json` is the
@@ -28,11 +48,23 @@ export interface HttpAnswer {
   json?: unknown;
 }
 
+// The stored state, or the empty state and `ok: false` when the file exists but cannot be read
+// (`error`: the errno code, or `damaged` for a file that is not valid JSON).
+export interface StateRead {
+  state: WatchdogState;
+  ok: boolean;
+  error?: string;
+}
+
 // Everything the run touches outside itself, so the tests can replace it.
 export interface WatchdogDeps {
   get(url: string, readJson: boolean): Promise<HttpAnswer | undefined>;
-  readState(): Promise<WatchdogState>;
+  readState(): Promise<StateRead>;
+  // Rejects when the state cannot be written.
   writeState(state: WatchdogState): Promise<void>;
+  writeHeartbeat(now: Date): Promise<void>;
+  // The mtime of ops-finished, undefined when there is none.
+  opsFinishedAt(): Promise<Date | undefined>;
   sendMail(content: MailContent): Promise<void>;
   log(line: string): void;
   now(): Date;
@@ -47,7 +79,8 @@ function readPort(raw: Record<string, unknown>, key: string): number {
   return port;
 }
 
-// The settings watchdog.sh passes next to the API's .env.
+// The settings watchdog.sh passes next to the API's .env. The heartbeat goes to
+// WATCHDOG_HEARTBEAT_FILE (the same key the API reads), else next to the state file.
 export function readWatchdogConfig(
   raw: Record<string, unknown>,
 ): WatchdogConfig {
@@ -57,10 +90,17 @@ export function readWatchdogConfig(
       'Missing required environment variable WATCHDOG_STATE_FILE',
     );
   }
+  const stateDir = dirname(stateFile.trim());
+  const heartbeat = raw.WATCHDOG_HEARTBEAT_FILE;
   return {
     apiPort: readPort(raw, 'WATCHDOG_API_PORT'),
     frontendPort: readPort(raw, 'WATCHDOG_FRONTEND_PORT'),
     stateFile: stateFile.trim(),
+    heartbeatFile:
+      typeof heartbeat === 'string' && heartbeat.trim().length > 0
+        ? heartbeat.trim()
+        : join(stateDir, 'heartbeat'),
+    opsFinishedFile: join(stateDir, 'ops-finished'),
   };
 }
 
@@ -81,6 +121,26 @@ function isTargetState(value: unknown): value is TargetState {
   );
 }
 
+function restartsStateOf(value: TargetState): RestartsState {
+  const raw = value as TargetState & Record<string, unknown>;
+  const changes = Array.isArray(raw.changes)
+    ? raw.changes.filter((at): at is string => typeof at === 'string')
+    : [];
+  return {
+    failures: value.failures,
+    alerted: value.alerted,
+    ...(value.lastMailAt !== undefined && { lastMailAt: value.lastMailAt }),
+    ...(value.firstFailureAt !== undefined && {
+      firstFailureAt: value.firstFailureAt,
+    }),
+    ...(typeof raw.lastBootId === 'string' && { lastBootId: raw.lastBootId }),
+    changes,
+    ...(typeof raw.lastProbeAt === 'string' && {
+      lastProbeAt: raw.lastProbeAt,
+    }),
+  };
+}
+
 // The stored state from the parsed file. Anything unexpected counts as no state for that target,
 // so a damaged file costs at most a delayed alert, never a crash.
 export function parseWatchdogState(raw: unknown): WatchdogState {
@@ -90,7 +150,12 @@ export function parseWatchdogState(raw: unknown): WatchdogState {
   }
   for (const target of WATCHDOG_TARGETS) {
     const entry = raw[target];
-    if (isTargetState(entry)) {
+    if (!isTargetState(entry)) {
+      continue;
+    }
+    if (target === 'restarts') {
+      state.restarts = restartsStateOf(entry);
+    } else {
       state[target] = entry;
     }
   }
@@ -147,6 +212,9 @@ interface Checks {
   // The API answered but /health says the database is down (503 with `db: 'error'`): still an
   // `api` failure, but the mail names the database instead of a dead process.
   databaseDown?: boolean;
+  // From any /health answer that has them, 503 included.
+  bootId?: string;
+  version?: string;
 }
 
 async function check(
@@ -164,8 +232,16 @@ async function check(
   const checks: Checks = {
     healthy: { api: apiBody !== undefined, frontend: is2xx(frontend) },
   };
-  if (apiBody === undefined && isRecord(api?.json) && api.json.db === 'error') {
-    checks.databaseDown = true;
+  if (isRecord(api?.json)) {
+    if (apiBody === undefined && api.json.db === 'error') {
+      checks.databaseDown = true;
+    }
+    if (typeof api.json.bootId === 'string' && api.json.bootId.length > 0) {
+      checks.bootId = api.json.bootId;
+    }
+    if (typeof api.json.version === 'string') {
+      checks.version = api.json.version;
+    }
   }
   if (apiBody !== undefined) {
     checks.jobsProblem = jobsProblemOf(apiBody);
@@ -178,57 +254,151 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : 'non-error value thrown';
 }
 
-// One watchdog run: check the targets, decide per target, mail the operator, store the state.
-// Logs one line per mail (sent or not) and per own error; a quiet run logs nothing. Never throws.
+// The errno code of a file error (EACCES, ENOSPC…), else the error class: never the message, which
+// names the path.
+export function fileErrorCode(error: unknown): string {
+  if (!(error instanceof Error)) {
+    return 'unknown';
+  }
+  const { code } = error as { code?: unknown };
+  return typeof code === 'string' ? code : error.name;
+}
+
+function minuteIn(timeZone: string, at: Date): number {
+  return Number(
+    new Intl.DateTimeFormat('en-GB', { timeZone, minute: 'numeric' }).format(
+      at,
+    ),
+  );
+}
+
+function store(
+  next: WatchdogState,
+  target: WatchdogTarget,
+  value: TargetState,
+  restartLog: RestartLog,
+): void {
+  if (target === 'restarts') {
+    next.restarts = { ...value, ...restartLog };
+  } else {
+    next[target] = value;
+  }
+}
+
+// Check the targets, decide per target, mail the operator, store the state.
+async function checkAndAlert(
+  config: WatchdogConfig,
+  deps: WatchdogDeps,
+  now: Date,
+): Promise<void> {
+  const [read, checks, opsFinishedAt] = await Promise.all([
+    deps.readState(),
+    check(config, deps),
+    deps.opsFinishedAt(),
+  ]);
+  const state = read.state;
+
+  // A trial write first: a state that cannot be stored would silence every alert for good (each
+  // run would start from zero failures), so the operator hears about it (J-N3).
+  let persistError = read.ok ? undefined : (read.error ?? 'unknown');
+  try {
+    await deps.writeState(state);
+  } catch (error) {
+    persistError ??= fileErrorCode(error);
+  }
+  if (persistError !== undefined) {
+    deps.log(`cannot persist the state: ${persistError}`);
+  }
+
+  const restartLog = countRestarts(
+    state.restarts,
+    checks.bootId,
+    now,
+    opsFinishedAt,
+  );
+  checks.healthy.restarts = restartsHealthy(restartLog);
+
+  const next: WatchdogState = { ...state };
+  for (const target of WATCHDOG_TARGETS) {
+    const healthy = checks.healthy[target];
+    if (healthy === undefined) {
+      continue;
+    }
+    const previous: TargetState | undefined = state[target];
+    const decision: Decision =
+      target === 'restarts'
+        ? decide(previous, healthy, now, RESTARTS_FAILURES_BEFORE_ALERT)
+        : decide(previous, healthy, now);
+    store(next, target, decision.next, restartLog);
+    if (decision.action === 'none') {
+      continue;
+    }
+
+    const failed = decision.action === 'recovered' ? previous : decision.next;
+    const mail = watchdogMail({
+      target,
+      action: decision.action,
+      failures: failed?.failures ?? 0,
+      firstFailureAt: failed?.firstFailureAt,
+      now,
+      ...(target === 'jobs' &&
+        checks.jobsProblem !== undefined && { jobs: checks.jobsProblem }),
+      ...(target === 'api' &&
+        checks.databaseDown === true && { databaseDown: true }),
+      ...(target === 'restarts' && {
+        restarts: { count: restartLog.changes.length, version: checks.version },
+      }),
+    });
+    try {
+      await deps.sendMail(mail);
+      deps.log(`${target}: ${decision.action}, mail sent: ${mail.subject}`);
+    } catch (error) {
+      store(next, target, keepUnsent(previous, decision), restartLog);
+      deps.log(
+        `${target}: ${decision.action}, mail FAILED (retried on the next run): ${errorText(error)}`,
+      );
+    }
+  }
+
+  if (
+    persistError !== undefined &&
+    minuteIn(APP_TIME_ZONE, now) < PERSIST_MAIL_BEFORE_MINUTE
+  ) {
+    const down = WATCHDOG_TARGETS.filter(
+      (target) => checks.healthy[target] === false,
+    );
+    const mail = persistFailureMail({ error: persistError, down, now });
+    try {
+      await deps.sendMail(mail);
+      deps.log(`state: mail sent: ${mail.subject}`);
+    } catch (error) {
+      deps.log(`state: mail FAILED: ${errorText(error)}`);
+    }
+  }
+
+  try {
+    await deps.writeState(next);
+  } catch (error) {
+    deps.log(`cannot write the state: ${fileErrorCode(error)}`);
+  }
+}
+
+// One watchdog run. Logs one line per mail (sent or not) and per own error; a quiet run logs
+// nothing. Ends with the heartbeat, also after an own error, so the API knows the watchdog runs.
+// Never throws.
 export async function runWatchdog(
   config: WatchdogConfig,
   deps: WatchdogDeps,
 ): Promise<void> {
+  const now = deps.now();
   try {
-    const now = deps.now();
-    const [state, checks] = await Promise.all([
-      deps.readState(),
-      check(config, deps),
-    ]);
-    const next: WatchdogState = { ...state };
-
-    for (const target of WATCHDOG_TARGETS) {
-      const healthy = checks.healthy[target];
-      if (healthy === undefined) {
-        continue;
-      }
-      const previous = state[target];
-      const decision: Decision = decide(previous, healthy, now);
-      next[target] = decision.next;
-      if (decision.action === 'none') {
-        continue;
-      }
-
-      const failed = decision.action === 'recovered' ? previous : decision.next;
-      const mail = watchdogMail({
-        target,
-        action: decision.action,
-        failures: failed?.failures ?? 0,
-        firstFailureAt: failed?.firstFailureAt,
-        now,
-        ...(target === 'jobs' &&
-          checks.jobsProblem !== undefined && { jobs: checks.jobsProblem }),
-        ...(target === 'api' &&
-          checks.databaseDown === true && { databaseDown: true }),
-      });
-      try {
-        await deps.sendMail(mail);
-        deps.log(`${target}: ${decision.action}, mail sent: ${mail.subject}`);
-      } catch (error) {
-        next[target] = keepUnsent(previous, decision);
-        deps.log(
-          `${target}: ${decision.action}, mail FAILED (retried on the next run): ${errorText(error)}`,
-        );
-      }
-    }
-
-    await deps.writeState(next);
+    await checkAndAlert(config, deps, now);
   } catch (error) {
     deps.log(`watchdog run failed: ${errorText(error)}`);
+  }
+  try {
+    await deps.writeHeartbeat(now);
+  } catch (error) {
+    deps.log(`cannot write the heartbeat: ${fileErrorCode(error)}`);
   }
 }

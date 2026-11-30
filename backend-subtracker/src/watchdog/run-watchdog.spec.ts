@@ -1,6 +1,8 @@
 import type { MailContent } from '../mail/mail.types.js';
+import { join } from 'node:path';
 import {
   type HttpAnswer,
+  type StateRead,
   type WatchdogConfig,
   type WatchdogDeps,
   jobsProblemOf,
@@ -14,19 +16,27 @@ const CONFIG: WatchdogConfig = {
   apiPort: 3000,
   frontendPort: 4000,
   stateFile: 'state.json',
+  heartbeatFile: 'heartbeat',
+  opsFinishedFile: 'ops-finished',
 };
 const API_URL = 'http://localhost:3000/health';
 const FRONTEND_URL = 'http://localhost:4000/';
+// 11:00 in Warsaw: minute 0, so a state that cannot be stored is mailed about.
 const NOW = new Date('2026-11-22T10:00:00.000Z');
+const BOOT_ID = 'boot-1';
 
 const ALL_OK = {
   'subscription-lifecycle': 'ok',
   'auth-cleanup': 'ok',
   'trial-reminder': 'ok',
+  'watchdog-liveness': 'ok',
 };
 
-function apiAnswer(jobs: unknown = ALL_OK): HttpAnswer {
-  return { status: 200, json: { status: 'ok', db: 'ok', jobs } };
+function apiAnswer(jobs: unknown = ALL_OK, bootId = BOOT_ID): HttpAnswer {
+  return {
+    status: 200,
+    json: { status: 'ok', db: 'ok', version: 'abc1234', bootId, jobs },
+  };
 }
 
 interface Fake {
@@ -34,25 +44,36 @@ interface Fake {
   mails: MailContent[];
   lines: string[];
   written: () => WatchdogState | undefined;
+  heartbeats: Date[];
 }
 
 function fake(options: {
   api?: HttpAnswer;
   frontend?: HttpAnswer;
   state?: WatchdogState;
+  read?: StateRead;
   mailFails?: boolean;
+  opsFinishedAt?: Date;
+  now?: Date;
 }): Fake {
   const mails: MailContent[] = [];
   const lines: string[] = [];
+  const heartbeats: Date[] = [];
   let written: WatchdogState | undefined;
   const deps: WatchdogDeps = {
     get: (url) =>
       Promise.resolve(url === API_URL ? options.api : options.frontend),
-    readState: () => Promise.resolve(options.state ?? {}),
+    readState: () =>
+      Promise.resolve(options.read ?? { state: options.state ?? {}, ok: true }),
     writeState: (state) => {
       written = state;
       return Promise.resolve();
     },
+    writeHeartbeat: (now) => {
+      heartbeats.push(now);
+      return Promise.resolve();
+    },
+    opsFinishedAt: () => Promise.resolve(options.opsFinishedAt),
     sendMail: (content) => {
       if (options.mailFails) {
         return Promise.reject(new Error('SMTP down'));
@@ -61,10 +82,18 @@ function fake(options: {
       return Promise.resolve();
     },
     log: (line) => lines.push(line),
-    now: () => NOW,
+    now: () => options.now ?? NOW,
   };
-  return { deps, mails, lines, written: () => written };
+  return { deps, mails, lines, written: () => written, heartbeats };
 }
+
+const HEALTHY_RESTARTS = {
+  failures: 0,
+  alerted: false,
+  lastBootId: BOOT_ID,
+  changes: [],
+  lastProbeAt: NOW.toISOString(),
+};
 
 const DOWN_TWICE = {
   failures: 2,
@@ -84,7 +113,9 @@ describe('runWatchdog', () => {
       api: { failures: 0, alerted: false },
       frontend: { failures: 0, alerted: false },
       jobs: { failures: 0, alerted: false },
+      restarts: HEALTHY_RESTARTS,
     });
+    expect(run.heartbeats).toEqual([NOW]);
   });
 
   it('checks the API health and the frontend root on localhost', async () => {
@@ -296,13 +327,239 @@ describe('runWatchdog', () => {
     expect(run.mails[0].text).not.toContain('baz');
   });
 
-  it('logs its own error and does not throw when the state cannot be written', async () => {
+  it('logs its own error, writes the heartbeat and does not throw when a check throws', async () => {
     const run = fake({ api: apiAnswer(), frontend: { status: 200 } });
-    run.deps.writeState = () => Promise.reject(new Error('disk full'));
+    run.deps.get = () => Promise.reject(new Error('boom'));
 
     await expect(runWatchdog(CONFIG, run.deps)).resolves.toBeUndefined();
 
-    expect(run.lines).toEqual(['watchdog run failed: disk full']);
+    expect(run.lines).toEqual(['watchdog run failed: boom']);
+    expect(run.heartbeats).toEqual([NOW]);
+  });
+
+  it('logs the code when the heartbeat cannot be written', async () => {
+    const run = fake({ api: apiAnswer(), frontend: { status: 200 } });
+    run.deps.writeHeartbeat = () =>
+      Promise.reject(
+        Object.assign(new Error('EACCES: /home/x/heartbeat'), {
+          code: 'EACCES',
+        }),
+      );
+
+    await runWatchdog(CONFIG, run.deps);
+
+    expect(run.lines).toEqual(['cannot write the heartbeat: EACCES']);
+  });
+
+  describe('restarts', () => {
+    const restartsAt = (...changes: string[]) => ({
+      ...HEALTHY_RESTARTS,
+      lastBootId: 'boot-0',
+      lastProbeAt: '2026-11-22T09:55:00.000Z',
+      changes,
+    });
+
+    it('counts a new bootId as a restart without mailing below the threshold', async () => {
+      const run = fake({
+        api: apiAnswer(),
+        frontend: { status: 200 },
+        state: { restarts: restartsAt('2026-11-22T09:30:00.000Z') },
+      });
+
+      await runWatchdog(CONFIG, run.deps);
+
+      expect(run.mails).toEqual([]);
+      expect(run.written()?.restarts).toEqual({
+        ...HEALTHY_RESTARTS,
+        changes: ['2026-11-22T09:30:00.000Z', NOW.toISOString()],
+      });
+    });
+
+    it('mails at once on the third restart within an hour, with the count and the version', async () => {
+      const run = fake({
+        api: apiAnswer(),
+        frontend: { status: 200 },
+        state: {
+          restarts: restartsAt(
+            '2026-11-22T09:20:00.000Z',
+            '2026-11-22T09:40:00.000Z',
+          ),
+        },
+      });
+
+      await runWatchdog(CONFIG, run.deps);
+
+      expect(run.mails.map((mail) => mail.subject)).toEqual([
+        'SubTracker: API restartuje się w pętli',
+      ]);
+      expect(run.mails[0].text).toContain(
+        'restarty API w ostatniej godzinie: 3',
+      );
+      expect(run.mails[0].text).toContain('wersja: abc1234');
+      expect(run.mails[0].text).toContain('err.log (linie Fatal)');
+      expect(run.written()?.restarts).toMatchObject({
+        alerted: true,
+        failures: 1,
+        lastBootId: BOOT_ID,
+      });
+    });
+
+    it('does not count a restart after a deploy, rollback or restore finished', async () => {
+      const run = fake({
+        api: apiAnswer(),
+        frontend: { status: 200 },
+        state: {
+          restarts: restartsAt(
+            '2026-11-22T09:20:00.000Z',
+            '2026-11-22T09:40:00.000Z',
+          ),
+        },
+        opsFinishedAt: new Date('2026-11-22T09:58:00.000Z'),
+      });
+
+      await runWatchdog(CONFIG, run.deps);
+
+      expect(run.mails).toEqual([]);
+      expect(run.written()?.restarts?.changes).toHaveLength(2);
+    });
+
+    it('still counts a restart when ops-finished is older than the previous check', async () => {
+      const run = fake({
+        api: apiAnswer(),
+        frontend: { status: 200 },
+        state: { restarts: restartsAt() },
+        opsFinishedAt: new Date('2026-11-22T09:50:00.000Z'),
+      });
+
+      await runWatchdog(CONFIG, run.deps);
+
+      expect(run.written()?.restarts?.changes).toEqual([NOW.toISOString()]);
+    });
+
+    it('mails the recovery once the restarts drop out of the hour', async () => {
+      const run = fake({
+        api: apiAnswer(),
+        frontend: { status: 200 },
+        state: {
+          restarts: {
+            ...HEALTHY_RESTARTS,
+            failures: 4,
+            alerted: true,
+            lastMailAt: '2026-11-22T08:40:00.000Z',
+            firstFailureAt: '2026-11-22T08:40:00.000Z',
+            changes: [
+              '2026-11-22T08:20:00.000Z',
+              '2026-11-22T08:30:00.000Z',
+              '2026-11-22T08:40:00.000Z',
+            ],
+          },
+        },
+      });
+
+      await runWatchdog(CONFIG, run.deps);
+
+      expect(run.mails.map((mail) => mail.subject)).toEqual([
+        'SubTracker: API przestało się restartować',
+      ]);
+      expect(run.written()?.restarts).toEqual(HEALTHY_RESTARTS);
+    });
+
+    it('keeps the restart log while the API does not answer', async () => {
+      const stored = restartsAt('2026-11-22T09:30:00.000Z');
+      const run = fake({
+        frontend: { status: 200 },
+        state: { restarts: stored },
+      });
+
+      await runWatchdog(CONFIG, run.deps);
+
+      expect(run.written()?.restarts).toEqual(stored);
+    });
+
+    it('counts the bootId of a 503 answer too', async () => {
+      const run = fake({
+        api: {
+          status: 503,
+          json: { status: 'error', db: 'error', bootId: BOOT_ID },
+        },
+        frontend: { status: 200 },
+        state: { restarts: restartsAt() },
+      });
+
+      await runWatchdog(CONFIG, run.deps);
+
+      expect(run.written()?.restarts?.changes).toEqual([NOW.toISOString()]);
+    });
+  });
+
+  describe('a state that cannot be stored', () => {
+    const readFailed: StateRead = { state: {}, ok: false, error: 'EACCES' };
+
+    it('mails the error code and the targets down in a run at minute < 5', async () => {
+      const run = fake({ frontend: { status: 502 }, read: readFailed });
+
+      await runWatchdog(CONFIG, run.deps);
+
+      expect(run.mails.map((mail) => mail.subject)).toEqual([
+        'SubTracker: watchdog nie może zapisać stanu',
+      ]);
+      expect(run.mails[0].text).toContain('błąd: EACCES');
+      expect(run.mails[0].text).toContain(
+        'cele, które teraz nie działają: api, frontend',
+      );
+      expect(run.lines).toEqual([
+        'cannot persist the state: EACCES',
+        'state: mail sent: SubTracker: watchdog nie może zapisać stanu',
+      ]);
+    });
+
+    it('only logs it in a run at minute 5 or later', async () => {
+      const run = fake({
+        api: apiAnswer(),
+        frontend: { status: 200 },
+        read: readFailed,
+        now: new Date('2026-11-22T10:07:00.000Z'),
+      });
+
+      await runWatchdog(CONFIG, run.deps);
+
+      expect(run.mails).toEqual([]);
+      expect(run.lines).toEqual(['cannot persist the state: EACCES']);
+    });
+
+    it('notices a state that reads but cannot be written, before any decision', async () => {
+      const run = fake({ api: apiAnswer(), frontend: { status: 200 } });
+      run.deps.writeState = () =>
+        Promise.reject(
+          Object.assign(new Error('ENOSPC: /home/x'), { code: 'ENOSPC' }),
+        );
+
+      await expect(runWatchdog(CONFIG, run.deps)).resolves.toBeUndefined();
+
+      expect(run.mails.map((mail) => mail.subject)).toEqual([
+        'SubTracker: watchdog nie może zapisać stanu',
+      ]);
+      expect(run.lines).toEqual([
+        'cannot persist the state: ENOSPC',
+        'state: mail sent: SubTracker: watchdog nie może zapisać stanu',
+        'cannot write the state: ENOSPC',
+      ]);
+      expect(run.heartbeats).toEqual([NOW]);
+    });
+
+    it('still sends the alerts of the run', async () => {
+      const run = fake({
+        frontend: { status: 200 },
+        read: { state: { api: DOWN_TWICE }, ok: false, error: 'damaged' },
+      });
+
+      await runWatchdog(CONFIG, run.deps);
+
+      expect(run.mails.map((mail) => mail.subject)).toEqual([
+        'SubTracker: API nie odpowiada',
+        'SubTracker: watchdog nie może zapisać stanu',
+      ]);
+    });
   });
 });
 
@@ -378,13 +635,36 @@ describe('parseWatchdogState', () => {
     ).toEqual({ api: { failures: 2, alerted: false } });
   });
 
+  it('keeps the restart log and drops anything in it that is not a time', () => {
+    expect(
+      parseWatchdogState({
+        restarts: {
+          failures: 0,
+          alerted: false,
+          lastBootId: 'b',
+          changes: ['2026-11-22T09:00:00.000Z', 7, null],
+          lastProbeAt: '2026-11-22T09:55:00.000Z',
+          extra: true,
+        },
+      }),
+    ).toEqual({
+      restarts: {
+        failures: 0,
+        alerted: false,
+        lastBootId: 'b',
+        changes: ['2026-11-22T09:00:00.000Z'],
+        lastProbeAt: '2026-11-22T09:55:00.000Z',
+      },
+    });
+  });
+
   it.each([null, [], 'text', 42])('treats %j as an empty state', (raw) => {
     expect(parseWatchdogState(raw)).toEqual({});
   });
 });
 
 describe('readWatchdogConfig', () => {
-  it('reads the ports and the state file', () => {
+  it('reads the ports and the state file, with the heartbeat and ops-finished next to it', () => {
     expect(
       readWatchdogConfig({
         WATCHDOG_API_PORT: '3000',
@@ -395,7 +675,20 @@ describe('readWatchdogConfig', () => {
       apiPort: 3000,
       frontendPort: 4000,
       stateFile: '/home/x/state.json',
+      heartbeatFile: join('/home/x', 'heartbeat'),
+      opsFinishedFile: join('/home/x', 'ops-finished'),
     });
+  });
+
+  it('takes the heartbeat path from WATCHDOG_HEARTBEAT_FILE', () => {
+    expect(
+      readWatchdogConfig({
+        WATCHDOG_API_PORT: '3000',
+        WATCHDOG_FRONTEND_PORT: '4000',
+        WATCHDOG_STATE_FILE: '/home/x/state.json',
+        WATCHDOG_HEARTBEAT_FILE: ' /home/y/beat ',
+      }).heartbeatFile,
+    ).toBe('/home/y/beat');
   });
 
   it.each([
