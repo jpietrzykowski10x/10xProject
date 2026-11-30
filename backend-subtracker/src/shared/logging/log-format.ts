@@ -106,6 +106,20 @@ export function safeStack(stack: string): string {
   return [`${QUERY_FAILED_HEADER} <message omitted>`, ...frames].join('\n');
 }
 
+// Only the `at …` frames of a stack (at most `max`, trimmed), never its header: the header holds
+// the message, which can quote data, while a frame names a function and a file. Empty without a
+// stack.
+export function stackFrames(stack?: string, max = 10): string[] {
+  if (stack === undefined) {
+    return [];
+  }
+  return stack
+    .split('\n')
+    .filter((line) => STACK_FRAME.test(line))
+    .slice(0, max)
+    .map((line) => line.trim());
+}
+
 // A line in the same format as AppLogger's (without colours) for code that writes before the
 // logger exists or outside it: `[<app>] <pid>  - <ISO time> <LEVEL> [<context>] <message>`.
 export function plainLine(

@@ -773,29 +773,29 @@ Dokumenty opisują nowe zachowanie, a punkt 8 audytu zostaje zapisany w backlogu
 
 #### Automated
 
-- [x] 3.1 Testy jednostkowe i e2e API przechodzą
-- [x] 3.2 Lint i build API przechodzą
-- [x] 3.3 Skrypty deployu przechodzą sh -n i shellcheck
+- [x] 3.1 Testy jednostkowe i e2e API przechodzą — 5f1d7ff
+- [x] 3.2 Lint i build API przechodzą — 5f1d7ff
+- [x] 3.3 Skrypty deployu przechodzą sh -n i shellcheck — 5f1d7ff
 
 #### Manual
 
-- [x] 3.4 Lokalnie trzy restarty w godzinę dają alarm, restart po ops-finished się nie liczy
-- [x] 3.5 Lokalnie stan bez prawa zapisu daje mail tylko w minucie < 5
-- [x] 3.6 Lokalnie stary heartbeat daje przebieg watchdog-liveness failed i mail
+- [x] 3.4 Lokalnie trzy restarty w godzinę dają alarm, restart po ops-finished się nie liczy — 5f1d7ff
+- [x] 3.5 Lokalnie stan bez prawa zapisu daje mail tylko w minucie < 5 — 5f1d7ff
+- [x] 3.6 Lokalnie stary heartbeat daje przebieg watchdog-liveness failed i mail — 5f1d7ff
 - [ ] 3.7 Na serwerze klucz w shared/.env, scp skryptów, bootId w /health i świeży heartbeat
 
 ### Phase 4: Diagnoza bez danych osobowych
 
 #### Automated
 
-- [ ] 4.1 Testy jednostkowe API przechodzą
-- [ ] 4.2 Lint i build API przechodzą
-- [ ] 4.3 Testy frontu w obu strefach przechodzą
-- [ ] 4.4 Build frontu i e2e przechodzą
+- [x] 4.1 Testy jednostkowe API przechodzą
+- [x] 4.2 Lint i build API przechodzą
+- [x] 4.3 Testy frontu w obu strefach przechodzą
+- [x] 4.4 Build frontu i e2e przechodzą
 
 #### Manual
 
-- [ ] 4.5 Lokalnie linia Fatal z ramkami
+- [x] 4.5 Lokalnie linia Fatal z ramkami
 - [ ] 4.6 Lokalnie SSR z przyczyną HTTP 0 i req= w konsoli przeglądarki
 
 ### Phase 5: „Wylogowany” jako sygnał

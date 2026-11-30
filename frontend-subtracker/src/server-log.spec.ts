@@ -2,10 +2,12 @@ import {
   accessMessage,
   colorsEnabled,
   deployedVersionFrom,
+  fatalMessage,
   isoTimestampIn,
   renderErrorLines,
   safePath,
   serverLine,
+  stackFrameLines,
 } from './server-log';
 
 // Every case passes the time zone, the moment, the pid and the colour flag explicitly, so the
@@ -251,5 +253,38 @@ describe('deployedVersionFrom', () => {
     expect(deployedVersionFrom('SHA=ABC1234\n')).toBe('dev');
     expect(deployedVersionFrom('SHA=abc12\n')).toBe('dev');
     expect(deployedVersionFrom('')).toBe('dev');
+  });
+});
+
+describe('FATAL lines', () => {
+  it('pads the FATAL level like the API', () => {
+    expect(serverLine('FATAL', 'Process', 'x', AT, PID, false)).toBe(
+      '[subtracker-frontend] 4123  - 2026-11-25T02:00:03.412+01:00   FATAL [Process] x',
+    );
+  });
+
+  it('gives the kind, the name and the message on one line', () => {
+    expect(fatalMessage('uncaughtException', new TypeError('first\n  second'))).toBe(
+      'uncaughtException: TypeError: first second',
+    );
+  });
+
+  it('names only the type of a value that is not an Error', () => {
+    expect(fatalMessage('unhandledRejection', 'anna@example.com')).toBe(
+      'unhandledRejection: non-Error value (string)',
+    );
+  });
+});
+
+describe('stackFrameLines', () => {
+  it('gives the frames of an Error without the heading', () => {
+    const error = new Error('boom');
+    error.stack = 'Error: boom\nmore of the message\n    at a (a.mjs:1:1)\n    at b (b.mjs:2:2)';
+
+    expect(stackFrameLines(error)).toEqual(['    at a (a.mjs:1:1)', '    at b (b.mjs:2:2)']);
+  });
+
+  it('is empty for a value that is not an Error', () => {
+    expect(stackFrameLines('boom')).toEqual([]);
   });
 });

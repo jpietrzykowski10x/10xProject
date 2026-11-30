@@ -177,6 +177,44 @@ describe('SafeLoggingExceptionFilter', () => {
     expect(line).not.toContain('\n');
   });
 
+  it('adds the cause of a wrapped error, a failed query by its code only', () => {
+    const query = new QueryFailedError(
+      'INSERT INTO "user"',
+      [ADDRESS],
+      Object.assign(new Error(`duplicate key ${ADDRESS}`), { code: '23505' }),
+    );
+    const failure = new Error('Saving the account failed', { cause: query });
+
+    createFilter(false).catch(failure, host);
+
+    const [line] = logged.mock.calls[0] as [string];
+    expect(line).toMatch(
+      /: Saving the account failed caused by: QueryFailedError \(code: 23505\)$/,
+    );
+    expect(line).not.toContain(ADDRESS);
+  });
+
+  it('follows at most 3 levels of cause and names a cause that is not an object by its type', () => {
+    const deepest = new Error('level 4');
+    const chain = new Error('top', {
+      cause: new Error('level 1', {
+        cause: new Error('level 2', {
+          cause: new Error('level 3', { cause: deepest }),
+        }),
+      }),
+    });
+
+    createFilter(false).catch(chain, host);
+    createFilter(false).catch(new Error('wrapped', { cause: ADDRESS }), host);
+
+    const [[first], [second]] = logged.mock.calls as [[string], [string]];
+    expect(first).toMatch(
+      /: top caused by: level 1 caused by: level 2 caused by: level 3$/,
+    );
+    expect(second).toMatch(/: wrapped caused by: non-Error value \(string\)$/);
+    expect(second).not.toContain(ADDRESS);
+  });
+
   it('keeps the URL, the query and the id from the path out of the line', () => {
     createFilter(false).catch(queryFailure(), host);
 

@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { TimeoutError, timeout, NEVER, firstValueFrom } from 'rxjs';
 import { describeError } from './error-description';
 
@@ -16,14 +16,61 @@ describe('describeError', () => {
     expect(describeError(error)).toBe('HTTP 500 /admin/users');
   });
 
-  it('gives status 0 for a network error with a ProgressEvent', () => {
+  it('gives status 0 and the type of the ProgressEvent of a browser network error', () => {
     const error = new HttpErrorResponse({
       status: 0,
       url: 'http://localhost:3000/auth/session',
       error: new ProgressEvent('error'),
     });
 
+    expect(describeError(error)).toBe('HTTP 0 /auth/session (error)');
+  });
+
+  it('gives the code of a refused connection on the server (fetch failed with a cause)', () => {
+    const failed = new TypeError('fetch failed', {
+      cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:3000'), {
+        code: 'ECONNREFUSED',
+      }),
+    });
+    const error = new HttpErrorResponse({
+      status: 0,
+      url: 'http://localhost:3000/auth/session',
+      error: failed,
+    });
+
+    expect(describeError(error)).toBe('HTTP 0 /auth/session (ECONNREFUSED)');
+  });
+
+  it('names the cause of status 0 only when it has the shape of an identifier', () => {
+    const error = new HttpErrorResponse({
+      status: 0,
+      url: 'http://localhost:3000/auth/session',
+      error: { code: 'anna@example.com', name: 'bad name with spaces' },
+    });
+
     expect(describeError(error)).toBe('HTTP 0 /auth/session');
+  });
+
+  it('adds the request id the API gave, so the report links to its line', () => {
+    const error = new HttpErrorResponse({
+      status: 500,
+      url: 'http://localhost:3000/subscriptions',
+      headers: new HttpHeaders({ 'X-Request-Id': '5f0c7e2a-1b3d-4c5e-8f9a-0b1c2d3e4f50' }),
+    });
+
+    expect(describeError(error)).toBe(
+      'HTTP 500 /subscriptions req=5f0c7e2a-1b3d-4c5e-8f9a-0b1c2d3e4f50',
+    );
+  });
+
+  it('leaves out a request id that is not a UUID', () => {
+    const error = new HttpErrorResponse({
+      status: 500,
+      url: 'http://localhost:3000/subscriptions',
+      headers: new HttpHeaders({ 'X-Request-Id': 'anna@example.com\nERROR fake' }),
+    });
+
+    expect(describeError(error)).toBe('HTTP 500 /subscriptions');
   });
 
   it('keeps only the path of a relative URL', () => {

@@ -10,15 +10,16 @@ export const SERVER_TIME_ZONE = 'Europe/Warsaw';
 // What a release without .deploy-info reports: local runs, e2e and releases before the file.
 export const DEV_VERSION = 'dev';
 
-export type ServerLogLevel = 'LOG' | 'ERROR';
+export type ServerLogLevel = 'LOG' | 'ERROR' | 'FATAL';
 
 const ESC = '\x1b';
 const RESET = `${ESC}[0m`;
 
-// The level colours of the API's (Nest) logger.
+// The level colours of the API's (Nest) logger; FATAL (a crash of the process) as the API's.
 const LEVEL_COLORS: Readonly<Record<ServerLogLevel, string>> = {
   LOG: '32', // green
   ERROR: '31', // red
+  FATAL: '31', // red
 };
 
 const MAX_PATH_LENGTH = 200;
@@ -144,19 +145,35 @@ export function renderErrorLines(req: AccessLogRequest, error: unknown): string[
   }
   const heading = error.message === '' ? error.name : `${error.name}: ${error.message}`;
   const first = `${req.method} ${safePath(req.path)} ${safePath(heading)}`;
-  const stack = error.stack ?? '';
-  // V8 starts the stack with the message as it was when the error was made (possibly over several
-  // lines, possibly changed since). The stack is always kept from its first `    at ` frame on: the
-  // message is already on the first line, cut, and must not come back whole, not even the rest of
-  // a message later shortened to a prefix of the original.
-  const frames = fromFirstFrame(stack);
-  return [
-    first,
-    ...frames
-      .split(/\r?\n/)
-      .filter((line) => line.trim() !== '')
-      .map((line) => line.replace(CONTROL_CHARACTERS, '?')),
-  ];
+  return [first, ...stackFrameLines(error)];
+}
+
+// The frames of an Error's stack as lines of the log, without the stack's own heading; empty for
+// anything else. V8 starts the stack with the message as it was when the error was made (possibly
+// over several lines, possibly changed since). The stack is always kept from its first `    at `
+// frame on: the message, if logged at all, is already on the first line, cut, and must not come
+// back whole, not even the rest of a message later shortened to a prefix of the original.
+export function stackFrameLines(error: unknown): string[] {
+  if (!(error instanceof Error)) {
+    return [];
+  }
+  return fromFirstFrame(error.stack ?? '')
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== '')
+    .map((line) => line.replace(CONTROL_CHARACTERS, '?'));
+}
+
+export type FatalKind = 'uncaughtException' | 'unhandledRejection';
+
+// The message of the FATAL line of a crashed SSR process, as the API's: `<kind>: <name>: <message
+// on one line, cut>`, or the type of a value that is not an Error. The frames follow as lines of
+// their own (stackFrameLines).
+export function fatalMessage(kind: FatalKind, reason: unknown): string {
+  if (!(reason instanceof Error)) {
+    return `${kind}: non-Error value (${typeof reason})`;
+  }
+  const heading = reason.message === '' ? reason.name : `${reason.name}: ${reason.message}`;
+  return `${kind}: ${safePath(heading.replace(/\s+/g, ' ').trim())}`;
 }
 
 const FRAME_LINE = /^\s+at /;

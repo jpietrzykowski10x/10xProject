@@ -57,6 +57,32 @@ function describeError(exception: unknown): string {
     : text;
 }
 
+// How many levels of `cause` a failure line follows.
+const MAX_CAUSES = 3;
+
+// The failure and up to MAX_CAUSES levels of its `cause`, each as ` caused by: …` with the same
+// rules as the failure itself (a failed query by its code only, a value that is not an object by
+// its type), so a wrapped error keeps its reason (P13). Never the stack of a cause.
+function describeWithCauses(exception: unknown): string {
+  let text = describeError(exception);
+  let current: unknown = exception;
+  for (let depth = 0; depth < MAX_CAUSES; depth += 1) {
+    if (typeof current !== 'object' || current === null) {
+      break;
+    }
+    const { cause } = current as { cause?: unknown };
+    if (cause === undefined) {
+      break;
+    }
+    text +=
+      typeof cause === 'object' && cause !== null
+        ? ` caused by: ${describeError(cause)}`
+        : ` caused by: non-Error value (${typeof cause})`;
+    current = cause;
+  }
+  return text;
+}
+
 // `scheme://host[:port]` of the Origin header in lower case, cut to 100 characters; `invalid` when
 // it is not a URL with an origin, `none` when the header is missing. The site's name only: it tells
 // a wrong CORS_ORIGINS apart from a foreign site.
@@ -154,7 +180,7 @@ export class SafeLoggingExceptionFilter extends BaseExceptionFilter {
     exception: unknown,
     request: RequestWithContext | undefined,
   ): void {
-    const line = `${describeRequest(request)}: ${describeError(exception)}`;
+    const line = `${describeRequest(request)}: ${describeWithCauses(exception)}`;
     if (this.logStacks && exception instanceof Error && exception.stack) {
       this.logger.error(line, safeStack(exception.stack));
     } else {
