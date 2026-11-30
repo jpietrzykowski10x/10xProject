@@ -31,9 +31,25 @@ import { isRecipientTypo, smtpFailureDetails } from '../smtp-error.js';
 
 // Quiet time for one mail type after an accepted failure alert.
 export const OPERATOR_ALERT_INTERVAL_MS = 15 * 60 * 1000;
-// Reserved while an alert is on the way, and kept as the retry delay when it fails; a summary that
-// was not accepted is sent again after it.
+// Reserved while an alert is on the way, and kept as the retry delay when it fails. Only the next
+// failed user mail retries an alert, so this never loops on its own: a failure already writes its
+// own row, the alert adds at most one more.
 export const OPERATOR_ALERT_RETRY_MS = 60 * 1000;
+// A summary that was not accepted retries on its own timer, so it backs off: 15 min, then twice as
+// long each time, at most 6 h. During a day-long outage of the operator's SMTP that is ~8 attempts
+// (each a FAILED `mail` row and an SMTP login; MyDevil bans an IP after failed logins) instead of
+// 1440; nothing reaches the operator meanwhile anyway, and the summary only carries a count.
+export const SUMMARY_RETRY_FIRST_MS = 15 * 60 * 1000;
+export const SUMMARY_RETRY_MAX_MS = 6 * 60 * 60 * 1000;
+
+// The delay before the next attempt at a summary that has failed `failedAttempts` times (≥ 1).
+export function summaryRetryDelay(failedAttempts: number): number {
+  const doublings = Math.max(0, failedAttempts - 1);
+  return Math.min(
+    SUMMARY_RETRY_FIRST_MS * 2 ** doublings,
+    SUMMARY_RETRY_MAX_MS,
+  );
+}
 
 // The error_message of the FAILED row of a mail whose recipient could not be checked.
 export const ACCOUNT_LOOKUP_FAILED_MESSAGE = 'account lookup failed';
@@ -48,8 +64,10 @@ interface OperatorAlertState {
   inFlight: boolean;
   // Set after an accepted alert, for blockedUntil: then the failures skipped in the window go out
   // in a summary, instead of waiting for the next failure. After a summary that was not accepted,
-  // set again for OPERATOR_ALERT_RETRY_MS.
+  // set again for summaryRetryDelay(summaryFailures).
   summaryTimer?: NodeJS.Timeout;
+  // Summaries not accepted in a row; back to 0 once any alert or summary of the type is accepted.
+  summaryFailures: number;
 }
 
 type AccountLookup =
@@ -312,7 +330,7 @@ export class MailService
 
   // At the end of the window of an accepted alert: the failures skipped in it, unless none were or
   // an alert of the type is on the way. The same path as an alert: reservation, inFlight and, once
-  // accepted, a new window. One that is not accepted is retried after OPERATOR_ALERT_RETRY_MS with
+  // accepted, a new window. One that is not accepted is retried after summaryRetryDelay() with
   // the count kept: nothing else would report it unless another mail of the type fails.
   private sendFailureSummary(type: MailType): void {
     const state = this.alertStateOf(type);
@@ -348,14 +366,19 @@ export class MailService
   private alertStateOf(type: MailType): OperatorAlertState {
     let state = this.operatorAlerts.get(type);
     if (state === undefined) {
-      state = { blockedUntil: 0, skipped: 0, inFlight: false };
+      state = {
+        blockedUntil: 0,
+        skipped: 0,
+        inFlight: false,
+        summaryFailures: 0,
+      };
       this.operatorAlerts.set(type, state);
     }
     return state;
   }
 
   // An 'alert' that is not accepted adds the failure that triggered it to the counter; a 'summary'
-  // adds nothing and is sent again after OPERATOR_ALERT_RETRY_MS.
+  // adds nothing and is sent again after summaryRetryDelay() (growing, at most 6 h).
   private async sendOperatorAlert(
     type: MailType,
     state: OperatorAlertState,
@@ -375,6 +398,7 @@ export class MailService
     if (sent) {
       state.blockedUntil = Date.now() + OPERATOR_ALERT_INTERVAL_MS;
       state.skipped -= reported;
+      state.summaryFailures = 0;
       clearTimeout(state.summaryTimer);
       state.summaryTimer = setTimeout(
         () => this.sendFailureSummary(type),
@@ -384,10 +408,11 @@ export class MailService
     } else if (kind === 'alert') {
       state.skipped += 1;
     } else {
+      state.summaryFailures += 1;
       clearTimeout(state.summaryTimer);
       state.summaryTimer = setTimeout(
         () => this.sendFailureSummary(type),
-        OPERATOR_ALERT_RETRY_MS,
+        summaryRetryDelay(state.summaryFailures),
       );
       state.summaryTimer.unref();
     }

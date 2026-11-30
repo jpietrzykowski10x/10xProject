@@ -796,7 +796,7 @@ Dokumenty opisują nowe zachowanie, a punkt 8 audytu zostaje zapisany w backlogu
 #### Manual
 
 - [x] 4.5 Lokalnie linia Fatal z ramkami — fd5232a
-- [ ] 4.6 Lokalnie SSR z przyczyną HTTP 0 i req= w konsoli przeglądarki
+- [x] 4.6 Lokalnie SSR z przyczyną HTTP 0 i req= w konsoli przeglądarki — fd5232a
 
 ### Phase 5: „Wylogowany” jako sygnał
 
@@ -816,15 +816,15 @@ Dokumenty opisują nowe zachowanie, a punkt 8 audytu zostaje zapisany w backlogu
 
 #### Automated
 
-- [x] 6.1 Testy jednostkowe i e2e API przechodzą
-- [x] 6.2 Lint i build API przechodzą
-- [x] 6.3 Żaden kontroler nie używa gołego ParseUUIDPipe
-- [x] 6.4 Testy, build i e2e frontu przechodzą
+- [x] 6.1 Testy jednostkowe i e2e API przechodzą — c6ab17a
+- [x] 6.2 Lint i build API przechodzą — c6ab17a
+- [x] 6.3 Żaden kontroler nie używa gołego ParseUUIDPipe — c6ab17a
+- [x] 6.4 Testy, build i e2e frontu przechodzą — c6ab17a
 
 #### Manual
 
-- [x] 6.5 Lokalnie usunięta kategoria daje błąd pola, odświeżone kategorie i linię unusable_category
-- [x] 6.6 Błąd pola kategorii sprawdzony na telefonie i desktopie
+- [x] 6.5 Lokalnie usunięta kategoria daje błąd pola, odświeżone kategorie i linię unusable_category — c6ab17a
+- [x] 6.6 Błąd pola kategorii sprawdzony na telefonie i desktopie — c6ab17a
 
 ### Phase 7: Dokumentacja i backlog
 
