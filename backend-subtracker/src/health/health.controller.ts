@@ -15,6 +15,7 @@ import { failureCodeOf } from '../shared/database/failure-code.js';
 import { Public } from '../shared/decorators/public.decorator.js';
 import { DEPLOYED_VERSION } from '../shared/deploy/deploy-info.js';
 import { safeStack } from '../shared/logging/log-format.js';
+import { BOOT_ID } from '../shared/process/boot-id.js';
 
 export interface HealthStatus {
   status: 'ok' | 'error';
@@ -22,7 +23,11 @@ export interface HealthStatus {
   // The deployed commit SHA from .deploy-info, or `dev`; also in the 503 answer. Never the backup
   // path that file also holds.
   version: string;
-  // Per job only ok/stale/failed, no dates or counters: the endpoint is public. Absent when the
+  // A random id drawn once per process (BOOT_ID), also in the 503 answer: a new value means the API
+  // restarted, which is how the watchdog counts restarts. A UUID rather than the start time or the
+  // pid, so the public endpoint tells nobody how long the process has been up.
+  bootId: string;
+  // Per job only ok/stale/failed/unalerted, no dates or counters: the endpoint is public. Absent when the
   // database is down or the job register cannot be read.
   jobs?: Record<JobName, JobHealth>;
 }
@@ -38,6 +43,7 @@ export class HealthController {
     private readonly dataSource: DataSource,
     private readonly jobRuns: JobRunService,
     @Inject(DEPLOYED_VERSION) private readonly version: string,
+    @Inject(BOOT_ID) private readonly bootId: string,
   ) {}
 
   @Public()
@@ -45,6 +51,7 @@ export class HealthController {
   async check(
     @Res({ passthrough: true }) res: Response,
   ): Promise<HealthStatus> {
+    const { version, bootId } = this;
     try {
       await this.dataSource.query('SELECT 1');
     } catch (error) {
@@ -56,18 +63,18 @@ export class HealthController {
           : undefined,
       );
       res.status(HttpStatus.SERVICE_UNAVAILABLE);
-      return { status: 'error', db: 'error', version: this.version };
+      return { status: 'error', db: 'error', version, bootId };
     }
 
     try {
       const jobs = jobHealth(await this.jobRuns.latestFinished(), new Date());
-      return { status: 'ok', db: 'ok', version: this.version, jobs };
+      return { status: 'ok', db: 'ok', version, bootId, jobs };
     } catch (error) {
       // The code only, like the job register. The database answers, so still 200.
       this.logger.error(
         `Reading the job runs for the health check failed (code: ${failureCodeOf(error)})`,
       );
-      return { status: 'ok', db: 'ok', version: this.version };
+      return { status: 'ok', db: 'ok', version, bootId };
     }
   }
 }

@@ -11,8 +11,11 @@
 # is left by a killed process; it no longer silences the watchdog and is logged
 # on every run until removed (rmdir).
 #
-# The state (failure counts, time of the last mail) is kept outside the
-# releases, in ~/apps/subtracker/watchdog/, so a deploy does not reset it.
+# The state (failure counts, time of the last mail, recent api restarts) is
+# kept outside the releases, in ~/apps/subtracker/watchdog/, so a deploy does
+# not reset it. The same directory holds the heartbeat (see touch_heartbeat)
+# and ops-finished, which deploy.sh, rollback.sh and restore-db.sh touch when
+# they release the lock: an api restart before it was planned, not a loop.
 #
 # SUBTRACKER_APPS (default ~/apps/subtracker) and SUBTRACKER_NODE (default
 # /usr/local/bin/node24) override the server paths; they exist only for a local
@@ -29,11 +32,28 @@ LOCK_MAX_AGE_MINUTES=30
 
 log() { echo "[watchdog $(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
+# The heartbeat the API's watchdog-liveness job checks (older than 60 min =
+# the watchdog stopped). cli/watchdog.js writes it after every run; this
+# touches it when a run is skipped for a deploy, so a long deploy does not look
+# like a dead watchdog. Path: WATCHDOG_HEARTBEAT_FILE of the api's .env, read as
+# text, else $STATE_DIR/heartbeat (the same default as cli/watchdog.js).
+touch_heartbeat() {
+  heartbeat=""
+  if [ -f "$API_LIVE/.env" ]; then
+    heartbeat=$(sed -n 's/^WATCHDOG_HEARTBEAT_FILE=//p' "$API_LIVE/.env" | tail -n 1 | tr -d "\"' \t\r")
+  fi
+  [ -n "$heartbeat" ] || heartbeat="$STATE_DIR/heartbeat"
+  if ! (umask 077 && mkdir -p "$(dirname "$heartbeat")" && touch "$heartbeat"); then
+    log "cannot touch the heartbeat $heartbeat"
+  fi
+}
+
 for app in api frontend; do
   lock="$APPS/$app/.ops.lock"
   [ -d "$lock" ] || continue
   if [ -n "$(find "$lock" -maxdepth 0 -mmin -"$LOCK_MAX_AGE_MINUTES")" ]; then
     log "a deploy, rollback or restore of $app is running ($lock); check skipped"
+    touch_heartbeat
     exit 0
   fi
   log "$lock is older than $LOCK_MAX_AGE_MINUTES minutes (left by a killed process?); checking anyway, rmdir it if nothing runs"

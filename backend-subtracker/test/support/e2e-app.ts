@@ -19,6 +19,8 @@ import { applyHttpSecurity } from '../../src/config/http-security.js';
 import { Mail } from '../../src/mail/entities/mail.entity.js';
 import { MAIL_TRANSPORT } from '../../src/mail/mail.transport.js';
 import type { MailMessage } from '../../src/mail/mail.types.js';
+import { MailService } from '../../src/mail/services/mail.service.js';
+import { RequestFailureMonitor } from '../../src/shared/alerts/request-failure-monitor.js';
 import { CategorySetting } from '../../src/subscriptions/entities/category-setting.entity.js';
 import { Category } from '../../src/subscriptions/entities/category.entity.js';
 import { Subscription } from '../../src/subscriptions/entities/subscription.entity.js';
@@ -108,6 +110,13 @@ export interface E2eApp {
   // Two signed-in accounts: the owner creates a resource, the other must not reach it.
   twoAccounts: () => Promise<TwoAccounts>;
   removeTestData: () => Promise<void>;
+}
+
+// The operator alerts the app sends in the background: series of 5xx answers or denials
+// (RequestFailureMonitor) and the alerts and summaries of failed user mail (MailService).
+async function backgroundAlertsSent(app: INestApplication<App>): Promise<void> {
+  await app.get(RequestFailureMonitor).alertsSent();
+  await app.get(MailService).alertsSent();
 }
 
 interface Started {
@@ -254,6 +263,7 @@ export function createE2eApp({
       // The alerts of startup runs go in the background too (JobRunService.track); a test that
       // counts operator mail must not see one arrive in the middle.
       await app.get(JobRunService).alertsSent();
+      await backgroundAlertsSent(app);
       started = { app, dataSource: app.get(DataSource), env };
       // Leftovers of a run that was killed before its cleanup.
       await removeTestData();
@@ -271,6 +281,8 @@ export function createE2eApp({
     }
     const { app } = started;
     try {
+      // Operator alerts of a series of failures, and mail failure summaries, go in the background.
+      await backgroundAlertsSent(app);
       // Audit rows are written after the transport finishes. Only this file's addresses: a job
       // run can also mail other accounts of the database, and a failure mails the operator.
       await vi.waitFor(

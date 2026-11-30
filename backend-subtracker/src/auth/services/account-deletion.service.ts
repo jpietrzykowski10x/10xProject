@@ -9,6 +9,8 @@ import { insertAdminAudit } from '../../admin/admin-audit-insert.js';
 import { AdminAction } from '../../admin/admin-audit.types.js';
 import { Mail } from '../../mail/entities/mail.entity.js';
 import { ANONYMIZED_RECIPIENT } from '../../mail/mail.types.js';
+import { DELETE_EMAIL_MISMATCH_DENIAL } from '../auth-denials.js';
+import { withDenial } from '../../shared/logging/denial.js';
 import { User } from '../../users/entities/user.entity.js';
 import { normalizeEmail } from '../../users/normalize-email.js';
 
@@ -34,8 +36,9 @@ export class AccountDeletionService {
         throw new UnauthorizedException();
       }
       if (normalizeEmail(confirmedEmail) !== user.email) {
-        throw new BadRequestException(
-          'The address does not match the account.',
+        throw withDenial(
+          new BadRequestException('The address does not match the account.'),
+          { code: DELETE_EMAIL_MISMATCH_DENIAL, ids: { account: user.id } },
         );
       }
 

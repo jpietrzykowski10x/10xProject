@@ -1,9 +1,16 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  type BeforeApplicationShutdown,
+  Inject,
+  Injectable,
+  Logger,
+  type OnApplicationShutdown,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { type EnvConfig, envFromConfig } from '../../config/env.js';
 import { failureCodeOf } from '../../shared/database/failure-code.js';
+import { doublingBackoff } from '../../shared/rate-limit/backoff.js';
 import { User } from '../../users/entities/user.entity.js';
 import {
   Mail,
@@ -25,8 +32,24 @@ import { isRecipientTypo, smtpFailureDetails } from '../smtp-error.js';
 
 // Quiet time for one mail type after an accepted failure alert.
 export const OPERATOR_ALERT_INTERVAL_MS = 15 * 60 * 1000;
-// Reserved while an alert is on the way, and kept as the retry delay when it fails.
+// Reserved while an alert is on the way, and kept as the retry delay when it fails. Only the next
+// failed user mail retries an alert, so this never loops on its own: a failure already writes its
+// own row, the alert adds at most one more.
 export const OPERATOR_ALERT_RETRY_MS = 60 * 1000;
+// A summary that was not accepted retries on its own timer, so it backs off: 15 min, then twice as
+// long each time, at most 6 h. During a day-long outage of the operator's SMTP that is ~8 attempts
+// (each a FAILED `mail` row and an SMTP login; MyDevil bans an IP after failed logins) instead of
+// 1440; nothing reaches the operator meanwhile anyway, and the summary only carries a count.
+export const SUMMARY_RETRY_FIRST_MS = 15 * 60 * 1000;
+export const SUMMARY_RETRY_MAX_MS = 6 * 60 * 60 * 1000;
+
+// The delay before the next attempt at a summary that has failed `failedAttempts` times (≥ 1).
+export function summaryRetryDelay(failedAttempts: number): number {
+  return doublingBackoff(failedAttempts - 1, {
+    firstMs: SUMMARY_RETRY_FIRST_MS,
+    maxMs: SUMMARY_RETRY_MAX_MS,
+  });
+}
 
 // The error_message of the FAILED row of a mail whose recipient could not be checked.
 export const ACCOUNT_LOOKUP_FAILED_MESSAGE = 'account lookup failed';
@@ -39,6 +62,12 @@ interface OperatorAlertState {
   // An alert of this type is being sent. The reservation alone is not enough: a send can outlast
   // it (three nodemailer timeouts of 30 s each), and a second alert would then go out in parallel.
   inFlight: boolean;
+  // Set after an accepted alert, for blockedUntil: then the failures skipped in the window go out
+  // in a summary, instead of waiting for the next failure. After a summary that was not accepted,
+  // set again for summaryRetryDelay(summaryFailures).
+  summaryTimer?: NodeJS.Timeout;
+  // Summaries not accepted in a row; back to 0 once any alert or summary of the type is accepted.
+  summaryFailures: number;
 }
 
 type AccountLookup =
@@ -65,10 +94,14 @@ function errorMessageOf(error: unknown): string {
 // gets nothing, and one deleted while its mail was on the way leaves an audit row without its
 // address. Each outcome leaves one log line with the type and the reason, never the address.
 @Injectable()
-export class MailService {
+export class MailService
+  implements BeforeApplicationShutdown, OnApplicationShutdown
+{
   private readonly logger = new Logger(MailService.name);
   private readonly operatorMail: string | undefined;
   private readonly operatorAlerts = new Map<MailType, OperatorAlertState>();
+  // The failure alerts and summaries on the way (alertsSent()).
+  private readonly pendingAlerts = new Set<Promise<unknown>>();
 
   constructor(
     @InjectRepository(Mail) private readonly mails: Repository<Mail>,
@@ -133,6 +166,24 @@ export class MailService {
       content,
     );
     return outcome === 'sent';
+  }
+
+  // Resolves when the failure alerts and summaries on the way have ended (e2e start()/close(),
+  // shutdown).
+  async alertsSent(): Promise<void> {
+    await Promise.all(this.pendingAlerts);
+  }
+
+  // An alert writes its audit row: it has to end before the database connection closes.
+  async beforeApplicationShutdown(): Promise<void> {
+    await this.alertsSent();
+  }
+
+  onApplicationShutdown(): void {
+    for (const state of this.operatorAlerts.values()) {
+      clearTimeout(state.summaryTimer);
+      state.summaryTimer = undefined;
+    }
   }
 
   // send_failed needs an alert (sendToUser's job); recipient_typo, a refused address, does not.
@@ -254,40 +305,116 @@ export class MailService {
   // instead of sending a second alert. An accepted alert extends the window to the full interval
   // from its acceptance and takes the number it reported off the counter; after a failed one the
   // reservation stays as the retry delay and the counter keeps that number plus this failure.
+  // When the window of an accepted alert ends, the failures it skipped go out in a summary.
   private async alertOperatorAboutFailure(
     type: MailType,
     rowId: string | null,
   ): Promise<void> {
-    let state = this.operatorAlerts.get(type);
-    if (state === undefined) {
-      state = { blockedUntil: 0, skipped: 0, inFlight: false };
-      this.operatorAlerts.set(type, state);
-    }
+    const state = this.alertStateOf(type);
     if (state.inFlight || Date.now() < state.blockedUntil) {
       state.skipped += 1;
       return;
     }
+    const id = rowId ?? 'brak (nie zapisano wiersza audytu)';
+    await this.track(
+      this.sendOperatorAlert(type, state, 'alert', (reported) => {
+        const skippedLine = `pominięte od poprzedniego alarmu: ${reported}`;
+        return {
+          subject: 'SubTracker: nieudana wysyłka maila',
+          text: `Nie udało się wysłać maila.\nid: ${id}\ntyp: ${type}\n${skippedLine}`,
+          html: `<p>Nie udało się wysłać maila.</p><p>id: ${escapeHtml(id)}<br>typ: ${escapeHtml(type)}<br>${escapeHtml(skippedLine)}</p>`,
+        };
+      }),
+    );
+  }
+
+  // At the end of the window of an accepted alert: the failures skipped in it, unless none were or
+  // an alert of the type is on the way. The same path as an alert: reservation, inFlight and, once
+  // accepted, a new window. One that is not accepted is retried after summaryRetryDelay() with
+  // the count kept: nothing else would report it unless another mail of the type fails.
+  private sendFailureSummary(type: MailType): void {
+    const state = this.alertStateOf(type);
+    state.summaryTimer = undefined;
+    if (state.inFlight || state.skipped === 0) {
+      return;
+    }
+    void this.track(
+      this.sendOperatorAlert(type, state, 'summary', (reported) => {
+        const sentence =
+          'Po poprzednim alarmie kolejne maile nie zostały wysłane.';
+        const lines = [
+          `typ: ${type}`,
+          `porażki od poprzedniego alarmu: ${reported}`,
+          'Szczegóły w wierszach mail i err.log.',
+        ];
+        return {
+          subject: 'SubTracker: nieudane wysyłki maili (podsumowanie)',
+          text: [sentence, ...lines].join('\n'),
+          html: `<p>${escapeHtml(sentence)}</p><p>${lines.map(escapeHtml).join('<br>')}</p>`,
+        };
+      }),
+    );
+  }
+
+  // Kept until it ends, for alertsSent().
+  private track(alert: Promise<void>): Promise<void> {
+    this.pendingAlerts.add(alert);
+    void alert.finally(() => this.pendingAlerts.delete(alert));
+    return alert;
+  }
+
+  private alertStateOf(type: MailType): OperatorAlertState {
+    let state = this.operatorAlerts.get(type);
+    if (state === undefined) {
+      state = {
+        blockedUntil: 0,
+        skipped: 0,
+        inFlight: false,
+        summaryFailures: 0,
+      };
+      this.operatorAlerts.set(type, state);
+    }
+    return state;
+  }
+
+  // An 'alert' that is not accepted adds the failure that triggered it to the counter; a 'summary'
+  // adds nothing and is sent again after summaryRetryDelay() (growing, at most 6 h).
+  private async sendOperatorAlert(
+    type: MailType,
+    state: OperatorAlertState,
+    kind: 'alert' | 'summary',
+    contentFor: (reported: number) => MailContent,
+  ): Promise<void> {
     state.blockedUntil = Date.now() + OPERATOR_ALERT_RETRY_MS;
     state.inFlight = true;
     const reported = state.skipped;
 
-    const id = rowId ?? 'brak (nie zapisano wiersza audytu)';
-    const skippedLine = `pominięte od poprzedniego alarmu: ${reported}`;
     let sent: boolean;
     try {
-      sent = await this.notifyOperator({
-        subject: 'SubTracker: nieudana wysyłka maila',
-        text: `Nie udało się wysłać maila.\nid: ${id}\ntyp: ${type}\n${skippedLine}`,
-        html: `<p>Nie udało się wysłać maila.</p><p>id: ${escapeHtml(id)}<br>typ: ${escapeHtml(type)}<br>${escapeHtml(skippedLine)}</p>`,
-      });
+      sent = await this.notifyOperator(contentFor(reported));
     } finally {
       state.inFlight = false;
     }
     if (sent) {
       state.blockedUntil = Date.now() + OPERATOR_ALERT_INTERVAL_MS;
       state.skipped -= reported;
-    } else {
+      state.summaryFailures = 0;
+      clearTimeout(state.summaryTimer);
+      state.summaryTimer = setTimeout(
+        () => this.sendFailureSummary(type),
+        OPERATOR_ALERT_INTERVAL_MS,
+      );
+      state.summaryTimer.unref();
+    } else if (kind === 'alert') {
       state.skipped += 1;
+    } else {
+      state.summaryFailures += 1;
+      clearTimeout(state.summaryTimer);
+      state.summaryTimer = setTimeout(
+        () => this.sendFailureSummary(type),
+        summaryRetryDelay(state.summaryFailures),
+      );
+      state.summaryTimer.unref();
     }
   }
 }

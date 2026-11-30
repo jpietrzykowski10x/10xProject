@@ -230,6 +230,10 @@ describe('AuthService', () => {
         contact: SUPPORT_EMAIL,
         message: 'Account blocked',
       });
+      expect(denialOf(refusal)).toEqual({
+        code: 'signin_account_blocked',
+        ids: { account: 'user-1' },
+      });
       expect(tokens.delete).not.toHaveBeenCalled();
       expect(tokens.insert).not.toHaveBeenCalled();
       expect(sendToUser).toHaveBeenCalledOnce();
@@ -240,6 +244,9 @@ describe('AuthService', () => {
     });
 
     it('refuses a blocked account without a new mail when one went out within the hour', async () => {
+      const logged = vi
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
       const { service, mails, sendToUser } = setup({
         found: userWith({ isActive: false }),
       });
@@ -251,6 +258,11 @@ describe('AuthService', () => {
 
       expect(refusal).toBeInstanceOf(AccountBlockedException);
       expect(sendToUser).not.toHaveBeenCalled();
+      expect(logged).toHaveBeenCalledExactlyOnceWith(
+        'Blocked-account mail for user-1 skipped: recent',
+      );
+      expect(JSON.stringify(logged.mock.calls)).not.toContain(ADDRESS);
+      logged.mockRestore();
     });
 
     it('counts a failed mail about the block as an attempt, like a sent one', async () => {
@@ -296,11 +308,18 @@ describe('AuthService', () => {
         AccountBlockedException,
       );
       // The audit row of the first attempt does not exist yet.
+      const logged = vi
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
       await expect(service.requestLink(ADDRESS)).rejects.toBeInstanceOf(
         AccountBlockedException,
       );
       expect(sendToUser).toHaveBeenCalledOnce();
       expect(mails.exists).toHaveBeenCalledOnce();
+      expect(logged).toHaveBeenCalledExactlyOnceWith(
+        'Blocked-account mail for user-1 skipped: in_flight',
+      );
+      logged.mockRestore();
 
       // Once it ends, the gate is the audit row again.
       finish('send_failed');
@@ -456,10 +475,15 @@ describe('AuthService', () => {
         returned: [],
       });
 
-      await expect(service.register(ADDRESS)).rejects.toBeInstanceOf(
-        AccountBlockedException,
-      );
+      const refusal = await service
+        .register(ADDRESS)
+        .catch((error: unknown) => error);
 
+      expect(refusal).toBeInstanceOf(AccountBlockedException);
+      expect(denialOf(refusal)).toEqual({
+        code: 'signin_account_blocked',
+        ids: { account: 'user-1' },
+      });
       expect(users.update).not.toHaveBeenCalled();
       expect(tokens.insert).not.toHaveBeenCalled();
       expect(sendToUser).not.toHaveBeenCalled();

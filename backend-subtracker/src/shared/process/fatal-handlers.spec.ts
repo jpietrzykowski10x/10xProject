@@ -11,34 +11,92 @@ function setup() {
 }
 
 describe('installFatalHandlers', () => {
-  it('logs an uncaught exception in one line without the stack and exits with 1', () => {
+  it('logs an uncaught exception as the fatal line and its indented frames, and exits with 1', () => {
     const { target, log, exit } = setup();
     const error = new TypeError('Cannot read properties of undefined');
+    error.stack = [
+      'TypeError: Cannot read properties of undefined',
+      '    at SubscriptionsService.list (/app/dist/subscriptions/subscriptions.service.js:42:17)',
+      '    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)',
+    ].join('\n');
 
     target.emit('uncaughtException', error);
 
     expect(log).toHaveBeenCalledExactlyOnceWith(
-      'Fatal uncaughtException: TypeError: Cannot read properties of undefined',
+      [
+        'Fatal uncaughtException: TypeError: Cannot read properties of undefined',
+        '    at SubscriptionsService.list (/app/dist/subscriptions/subscriptions.service.js:42:17)',
+        '    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)',
+      ].join('\n'),
     );
-    const [line] = log.mock.calls[0];
-    expect(line).not.toContain('\n');
-    expect(line).not.toContain(' at ');
     expect(exit).toHaveBeenCalledExactlyOnceWith(1);
   });
 
-  it('logs an unhandled rejection with its name and message only', () => {
+  it('logs at most 10 frames', () => {
+    const { target, log } = setup();
+    const error = new Error('deep');
+    error.stack = [
+      'Error: deep',
+      ...Array.from(
+        { length: 15 },
+        (_, i) => `    at f${i} (/app/x.js:${i}:1)`,
+      ),
+    ].join('\n');
+
+    target.emit('uncaughtException', error);
+
+    const lines = log.mock.calls[0][0].split('\n');
+    expect(lines).toHaveLength(11);
+    expect(lines[10]).toBe('    at f9 (/app/x.js:9:1)');
+  });
+
+  it('logs an unhandled rejection with its name, message and frames, never a multi-line header', () => {
     const { target, log, exit } = setup();
     const error = Object.assign(new Error('duplicate key value'), {
       parameters: ['jan@example.com'],
     });
     error.name = 'QueryFailedError';
+    error.stack =
+      'QueryFailedError: duplicate key value\n  DETAIL: Key (email)=(jan@example.com)\n    at UsersService.create (/app/dist/users.js:7:3)';
 
     target.emit('unhandledRejection', error, Promise.resolve());
 
     expect(log).toHaveBeenCalledExactlyOnceWith(
-      'Fatal unhandledRejection: QueryFailedError: duplicate key value',
+      'Fatal unhandledRejection: QueryFailedError: duplicate key value\n    at UsersService.create (/app/dist/users.js:7:3)',
     );
+    expect(log.mock.calls[0][0]).not.toContain('jan@example.com');
     expect(exit).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it('logs only the fatal line for a value that is not an Error', () => {
+    const { target, log } = setup();
+
+    target.emit('unhandledRejection', 'jan@example.com', Promise.resolve());
+
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      'Fatal unhandledRejection: non-Error value (string)',
+    );
+  });
+
+  it('logs only the code and the frames of a failed query', () => {
+    const { target, log } = setup();
+    const failure = new QueryFailedError(
+      'INSERT INTO "user"',
+      ['jan@example.com'],
+      Object.assign(new Error('duplicate key jan@example.com'), {
+        code: '23505',
+      }),
+    );
+
+    target.emit('unhandledRejection', failure, Promise.resolve());
+
+    const [first, ...frames] = log.mock.calls[0][0].split('\n');
+    expect(first).toBe(
+      'Fatal unhandledRejection: QueryFailedError (code: 23505)',
+    );
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames.every((frame) => frame.startsWith('    at '))).toBe(true);
+    expect(log.mock.calls[0][0]).not.toContain('jan@example.com');
   });
 
   it('exits even when logging throws', () => {

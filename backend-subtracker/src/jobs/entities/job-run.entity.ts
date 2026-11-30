@@ -36,4 +36,10 @@ export class JobRun {
   // when the failure named no step. Never the error message, which can quote data. Null otherwise.
   @Column({ type: 'varchar', length: 200, nullable: true })
   failure: string | null;
+
+  // Whether the operator alert about the run reached the mail server: null when the run needs no
+  // alert (and for rows from before this column), false while the alert of a failed or partial run
+  // has not been accepted, true once it has. /health reports a false one as `unalerted`.
+  @Column({ name: 'alert_sent', type: 'boolean', nullable: true })
+  alertSent: boolean | null;
 }

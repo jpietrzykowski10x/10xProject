@@ -1,3 +1,4 @@
+import type { JobRunReport } from '../jobs/job-run.types.js';
 import { escapeHtml } from '../mail/escape-html.js';
 import type { MailContent } from '../mail/mail.types.js';
 import {
@@ -6,6 +7,7 @@ import {
   formatPolishDate,
 } from '../shared/date/calendar-day.js';
 import { formatPln } from '../shared/money/grosze.js';
+import type { TrialReminderRunResult } from './services/trial-reminder.service.js';
 import { BillingCycle } from './subscription.types.js';
 
 // A trial is reminded about when its end is at most this many days ahead: from today up to and
@@ -119,4 +121,25 @@ export function trialReminderMail({
       `<p><a href="${escapeHtml(subscriptionsUrl)}">${escapeHtml(linkLabel)}</a></p>`,
     ].join(''),
   };
+}
+
+// The failure code of a run in which every user due for a reminder had their mail fail.
+export const TRIAL_REMINDER_ALL_FAILED = 'send: all_users_failed';
+
+// How a run of the reminders reads in the job register. Users whose mail failed stay due for the
+// next run and lost reminders are not retried; the operator hears about both (partial). When mail
+// failed for every user and nobody got one (e.g. the users' SMTP is down) the run is failed, with
+// its counters. Skipped users are no failure.
+export function trialReminderReport(
+  result: TrialReminderRunResult,
+): JobRunReport {
+  const report: JobRunReport = {
+    counters: { ...result },
+    partial: result.usersFailed > 0 || result.remindersLost > 0,
+    lost: result.remindersLost > 0,
+  };
+  if (result.usersFailed > 0 && result.usersNotified === 0) {
+    report.failed = TRIAL_REMINDER_ALL_FAILED;
+  }
+  return report;
 }

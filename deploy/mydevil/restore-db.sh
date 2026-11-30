@@ -50,7 +50,15 @@ if [ "${SUBTRACKER_LOCKED:-}" != 1 ]; then
 fi
 
 SQL=$(mktemp "$BACKUPS/restore.XXXXXX")
-trap 'rm -f "$SQL"; [ -z "$LOCK" ] || rmdir "$LOCK"' EXIT
+# Run by hand (own lock), tell the watchdog (watchdog.sh) when releasing it that
+# the api restart it may see next was planned; under deploy.sh or rollback.sh
+# their own trap does it. Only when its directory exists; never fails.
+mark_ops_finished() {
+  if [ -d "$HOME/apps/subtracker/watchdog" ]; then
+    touch "$HOME/apps/subtracker/watchdog/ops-finished" 2>/dev/null || true
+  fi
+}
+trap 'rm -f "$SQL"; [ -z "$LOCK" ] || { rmdir "$LOCK"; mark_ops_finished; }' EXIT
 trap 'exit 1' INT TERM HUP
 
 # A restore discards everything written since $DUMP was taken. Keep the current

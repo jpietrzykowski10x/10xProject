@@ -35,6 +35,10 @@ export interface EnvConfig {
   NOTIFICATION_SMTP_FROM_EMAIL: string | undefined;
   SUPPORT_EMAIL: string;
   LOG_ERROR_STACKS: boolean;
+  // The file the watchdog touches after every run (on the server
+  // ~/apps/subtracker/watchdog/heartbeat), checked by the watchdog-liveness job. Unset: the job
+  // checks nothing (DEV, e2e).
+  WATCHDOG_HEARTBEAT_FILE: string | undefined;
 }
 
 type RawEnv = Record<string, unknown>;
@@ -244,6 +248,7 @@ export function validateEnv(raw: RawEnv): EnvConfig {
     ),
     SUPPORT_EMAIL: readSupportEmail(raw, mode),
     LOG_ERROR_STACKS: readBoolean(raw, 'LOG_ERROR_STACKS', true),
+    WATCHDOG_HEARTBEAT_FILE: readString(raw, 'WATCHDOG_HEARTBEAT_FILE'),
   };
 }
 
@@ -295,6 +300,7 @@ export function envFromConfig(
     NOTIFICATION_SMTP_FROM_EMAIL: getOptional('NOTIFICATION_SMTP_FROM_EMAIL'),
     SUPPORT_EMAIL: get('SUPPORT_EMAIL'),
     LOG_ERROR_STACKS: get('LOG_ERROR_STACKS'),
+    WATCHDOG_HEARTBEAT_FILE: getOptional('WATCHDOG_HEARTBEAT_FILE'),
   };
 }
 

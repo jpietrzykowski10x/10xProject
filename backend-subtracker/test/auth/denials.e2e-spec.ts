@@ -4,7 +4,7 @@ import { MagicLinkToken } from '../../src/auth/entities/magic-link-token.entity.
 import { Session } from '../../src/auth/entities/session.entity.js';
 import { hashToken } from '../../src/auth/services/session.service.js';
 import { User } from '../../src/users/entities/user.entity.js';
-import { createE2eApp, PAST } from '../support/e2e-app.js';
+import { createE2eApp, PAST, setCookieOf } from '../support/e2e-app.js';
 import { authRequests } from './auth-e2e.js';
 
 const UUID =
@@ -17,8 +17,15 @@ describe('Auth denials in the log (e2e)', () => {
   // own code, so the filter's limit of 10 lines per code a minute is never reached.
   const e2e = createE2eApp({ addressPrefix: 'e2e-auth-denials-' });
   const { http, newAddress, repository } = e2e;
-  const { postRegister, postVerify, getMe, tokenFromMail, signIn, findUser } =
-    authRequests(e2e);
+  const {
+    postRegister,
+    postRequestLink,
+    postVerify,
+    getMe,
+    tokenFromMail,
+    signIn,
+    findUser,
+  } = authRequests(e2e);
 
   let warned: ReturnType<typeof vi.spyOn>;
 
@@ -134,6 +141,25 @@ describe('Auth denials in the log (e2e)', () => {
       expectNoSecrets(token, hashToken(token), address);
     });
 
+    it('logs signin_account_blocked with the account id on the 403 of register and request-link', async () => {
+      const address = newAddress();
+      await postRegister(address).expect(202);
+      await repository(User).update({ email: address }, { isActive: false });
+      const user = await findUser(address);
+      warned.mockClear();
+
+      const onRegister = await postRegister(address).expect(403);
+      const onRequestLink = await postRequestLink(address).expect(403);
+
+      expect(onRegister.body).toMatchObject({ code: 'account_blocked' });
+      expect(onRequestLink.body).toMatchObject({ code: 'account_blocked' });
+      expect(denialLines()).toEqual([
+        `signin_account_blocked 403 POST /auth/register user=- req=${requestIdOf(onRegister)} account=${user.id}`,
+        `signin_account_blocked 403 POST /auth/request-link user=- req=${requestIdOf(onRequestLink)} account=${user.id}`,
+      ]);
+      expectNoSecrets(address);
+    });
+
     // Issuing and checking both use the database clock (now()), so the stored lifetime is exactly
     // MAGIC_LINK_TTL after created_at (also now() of the same transaction). A clock of the app
     // would leave it off by the milliseconds between the two.
@@ -222,14 +248,51 @@ describe('Auth denials in the log (e2e)', () => {
       expectNoSecrets(cookie.split('=')[1], address);
     });
 
-    it('answers GET /auth/session with an unknown cookie with 200 and no warn line', async () => {
-      await http()
+    // A refused cookie is a signal (a regression signing everyone out); the answer stays 200 and
+    // the cookie is cleared, so the same browser does not repeat the denial.
+    it('answers GET /auth/session with an unknown cookie with 200 and logs session_unknown', async () => {
+      const response = await http()
         .get('/auth/session')
         .set('Cookie', UNKNOWN_COOKIE)
         .expect(200)
         .expect({ user: null });
 
+      expect(denialLines()).toEqual([
+        `session_unknown 200 GET /auth/session user=- req=${requestIdOf(response)}`,
+      ]);
+      expectNoSecrets(UNKNOWN_COOKIE.split('=')[1]);
+      expect(setCookieOf(response)).toMatch(/^subtracker_session=;/);
+    });
+
+    it('logs session_revoked with the session id for GET /auth/session with a signed-out cookie', async () => {
+      const address = newAddress();
+      const cookie = await signIn(address);
+      const user = await findUser(address);
+      await http().post('/auth/logout').set('Cookie', cookie).expect(204);
+      warned.mockClear();
+
+      const response = await http()
+        .get('/auth/session')
+        .set('Cookie', cookie)
+        .expect(200)
+        .expect({ user: null });
+
+      expect(denialLines()).toEqual([
+        `session_revoked 200 GET /auth/session user=- req=${requestIdOf(response)} session=${await sessionIdOf(user.id)}`,
+      ]);
+      expectNoSecrets(cookie.split('=')[1], address);
+      expect(setCookieOf(response)).toMatch(/^subtracker_session=;/);
+    });
+
+    // A guest without a cookie is the normal case: no session_missing line.
+    it('answers GET /auth/session without a cookie with 200 and no warn line', async () => {
+      const response = await http()
+        .get('/auth/session')
+        .expect(200)
+        .expect({ user: null });
+
       expect(warned).not.toHaveBeenCalled();
+      expect(response.headers['set-cookie']).toBeUndefined();
     });
 
     it('answers POST /auth/logout with an unknown cookie with 204 and no warn line', async () => {

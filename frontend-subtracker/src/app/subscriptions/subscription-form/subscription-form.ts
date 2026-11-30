@@ -53,6 +53,7 @@ import {
   SubscriptionStatus,
 } from '../subscription.types';
 import { SubscriptionsService } from '../subscriptions.service';
+import { isUnusableCategory } from '../unusable-category';
 
 type SaveState = 'idle' | 'sending' | 'invalid' | 'unavailable';
 
@@ -291,6 +292,11 @@ export class SubscriptionForm implements OnInit {
             this.missing.emit();
             return;
           }
+          if (isUnusableCategory(error)) {
+            this.state.set('idle');
+            this.refuseDeletedCategory();
+            return;
+          }
           if (error.status === 400) {
             this.state.set('invalid');
             return;
@@ -299,6 +305,18 @@ export class SubscriptionForm implements OnInit {
           this.state.set('unavailable');
         },
       });
+  }
+
+  // The chosen category is gone (e.g. deleted in another tab): the list is read again, the choice
+  // is cleared and the field says why. Set after the value, which would otherwise validate the
+  // field again and drop the error; the next pick validates it again and clears it.
+  private refuseDeletedCategory(): void {
+    this.loadCategories();
+    const category = this.form.controls.categoryId;
+    category.setValue('');
+    category.setErrors({ deleted: true });
+    category.markAsTouched();
+    this.categorySelect().focus();
   }
 
   // The request body, or null while any field is invalid.

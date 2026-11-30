@@ -5,6 +5,7 @@ import {
   isoTimestampIn,
   plainLine,
   safeStack,
+  stackFrames,
 } from './log-format.js';
 
 const WARSAW = 'Europe/Warsaw';
@@ -136,5 +137,36 @@ describe('plainLine', () => {
     expect(plainLine('subtracker-api', 'FATAL', 'Process', 'x')).not.toContain(
       '\x1b',
     );
+  });
+});
+
+describe('stackFrames', () => {
+  it('gives only the trimmed frames, never the header or a multi-line message', () => {
+    const stack = [
+      'QueryFailedError: duplicate key',
+      '  DETAIL: Key (email)=(jan@example.com)',
+      '    at UsersService.create (/app/dist/users.js:7:3)',
+      '    at async Promise.all (index 0)',
+    ].join('\n');
+
+    expect(stackFrames(stack)).toEqual([
+      'at UsersService.create (/app/dist/users.js:7:3)',
+      'at async Promise.all (index 0)',
+    ]);
+  });
+
+  it('keeps at most max frames', () => {
+    const stack = [
+      'Error: x',
+      '    at a (a.js:1:1)',
+      '    at b (b.js:1:1)',
+    ].join('\n');
+
+    expect(stackFrames(stack, 1)).toEqual(['at a (a.js:1:1)']);
+  });
+
+  it('is empty without a stack', () => {
+    expect(stackFrames(undefined)).toEqual([]);
+    expect(stackFrames('Error: no frames')).toEqual([]);
   });
 });

@@ -50,8 +50,9 @@ export const guestGuard: CanActivateFn = () => {
       timeout(GUEST_CHECK_TIMEOUT_MS),
       map((user) => (user === null ? true : router.parseUrl('/subscriptions'))),
       // The visitor still gets the page, but the cause stays in the console or the SSR log.
+      // GET /auth/session answers a signed-out visitor with `user: null`, never 401 (L-N10).
       catchError((error: unknown) => {
-        reporter.report('guestGuard', error);
+        reporter.report('guestGuard', error, { unexpected401: true });
         return of(true);
       }),
     );
@@ -85,8 +86,9 @@ function signedInGuard(name: string, allowed: (user: AuthUser) => boolean): CanA
         }),
         // An API outage, e.g. during a deploy, is not a lost session. Keeping the URL means
         // refreshing the page checks the session again.
+        // A 401 is reported too: GET /auth/session never gives one by contract (L-N10).
         catchError((error: unknown) => {
-          reporter.report(name, error);
+          reporter.report(name, error, { unexpected401: true });
           return of(
             new RedirectCommand(router.parseUrl('/unavailable'), { skipLocationChange: true }),
           );

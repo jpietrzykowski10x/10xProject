@@ -24,22 +24,29 @@ describe('FixedWindowLimiter', () => {
     expect(decisions.slice(0, 10).every((d) => d.allowed)).toBe(true);
     expect(decisions[10]).toEqual({
       allowed: false,
-      suppressedInPreviousWindow: 0,
+      windowEndsAt: 1000 + MINUTE,
     });
   });
 
-  it('reports the refused calls once, on the first call of the next window', () => {
+  it('drains the refused calls once, after their window ends', () => {
     const subject = limiter();
     takeMany(subject, 'a', 13, 1000);
 
+    expect(subject.drain('a', 1000 + MINUTE - 1)).toBe(0);
+    expect(subject.drain('a', 1000 + MINUTE)).toBe(3);
+    expect(subject.drain('a', 1000 + MINUTE)).toBe(0);
+  });
+
+  it('keeps the count of an ended window that a new call replaced before the drain', () => {
+    const subject = limiter();
+    takeMany(subject, 'a', 12, 1000);
+
     expect(subject.take('a', 1000 + MINUTE)).toEqual({
       allowed: true,
-      suppressedInPreviousWindow: 3,
+      windowEndsAt: 1000 + 2 * MINUTE,
     });
-    expect(subject.take('a', 1000 + MINUTE)).toEqual({
-      allowed: true,
-      suppressedInPreviousWindow: 0,
-    });
+    expect(subject.drain('a', 1000 + MINUTE)).toBe(2);
+    expect(subject.drain('a', 1000 + 2 * MINUTE)).toBe(0);
   });
 
   it('keeps the window open until a full window has passed since its first call', () => {
@@ -50,28 +57,12 @@ describe('FixedWindowLimiter', () => {
     expect(subject.take('a', 1000 + MINUTE).allowed).toBe(true);
   });
 
-  it('reports nothing for a window without refusals', () => {
+  it('drains nothing for a window without refusals or an unknown key', () => {
     const subject = limiter();
     takeMany(subject, 'a', 5, 1000);
 
-    expect(subject.take('a', 1000 + MINUTE)).toEqual({
-      allowed: true,
-      suppressedInPreviousWindow: 0,
-    });
-  });
-
-  it('forgets refusals older than the previous window', () => {
-    const subject = limiter();
-    takeMany(subject, 'a', 12, 1000);
-
-    expect(subject.take('a', 1000 + 3 * MINUTE)).toEqual({
-      allowed: true,
-      suppressedInPreviousWindow: 2,
-    });
-    expect(subject.take('a', 1000 + 5 * MINUTE)).toEqual({
-      allowed: true,
-      suppressedInPreviousWindow: 0,
-    });
+    expect(subject.drain('a', 1000 + MINUTE)).toBe(0);
+    expect(subject.drain('b', 1000 + MINUTE)).toBe(0);
   });
 
   it('counts every key on its own', () => {

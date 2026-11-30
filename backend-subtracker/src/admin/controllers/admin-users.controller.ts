@@ -5,11 +5,11 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseUUIDPipe,
   Post,
   Query,
 } from '@nestjs/common';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
+import { uuidParam } from '../../shared/validation/uuid-param.js';
 import { Roles } from '../../shared/decorators/roles.decorator.js';
 import type { AuthUser } from '../../shared/types/auth-user.js';
 import { RoleCode } from '../../shared/types/role-code.js';
@@ -38,7 +38,7 @@ export class AdminUsersController {
   @Header('Cache-Control', 'no-store')
   detail(
     @CurrentUser() actor: AuthUser,
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', uuidParam()) id: string,
   ): Promise<AdminUserDetail> {
     return this.adminUsers.detail(actor, id);
   }
@@ -49,7 +49,7 @@ export class AdminUsersController {
   @HttpCode(HttpStatus.OK)
   block(
     @CurrentUser() actor: AuthUser,
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', uuidParam()) id: string,
   ): Promise<AdminUserSummary> {
     return this.adminUsers.block(actor, id);
   }
@@ -58,7 +58,7 @@ export class AdminUsersController {
   @HttpCode(HttpStatus.OK)
   unblock(
     @CurrentUser() actor: AuthUser,
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', uuidParam()) id: string,
   ): Promise<AdminUserSummary> {
     return this.adminUsers.unblock(actor, id);
   }
@@ -67,7 +67,7 @@ export class AdminUsersController {
   @HttpCode(HttpStatus.OK)
   resetSessions(
     @CurrentUser() actor: AuthUser,
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', uuidParam()) id: string,
   ): Promise<AdminUserSummary> {
     return this.adminUsers.resetSessions(actor, id);
   }

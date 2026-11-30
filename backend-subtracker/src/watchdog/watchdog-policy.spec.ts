@@ -1,9 +1,12 @@
 import {
   FAILURES_BEFORE_ALERT,
   REMIND_EVERY_HOURS,
+  RESTARTS_BEFORE_ALERT,
   type TargetState,
+  countRestarts,
   decide,
   keepUnsent,
+  restartsHealthy,
 } from './watchdog-policy.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -209,5 +212,87 @@ describe('keepUnsent', () => {
       lastMailAt: at(10).toISOString(),
       firstFailureAt: START.toISOString(),
     });
+  });
+});
+
+describe('decide with its own threshold', () => {
+  it('alerts on the first failure when the threshold is 1', () => {
+    expect(decide(undefined, false, START, 1)).toEqual({
+      next: {
+        failures: 1,
+        alerted: true,
+        lastMailAt: START.toISOString(),
+        firstFailureAt: START.toISOString(),
+      },
+      action: 'alert-down',
+    });
+  });
+});
+
+describe('countRestarts', () => {
+  const previous = {
+    lastBootId: 'a',
+    changes: [at(-50).toISOString()],
+    lastProbeAt: at(-5).toISOString(),
+  };
+
+  it('remembers the first bootId without counting it', () => {
+    expect(countRestarts(undefined, 'a', START, undefined)).toEqual({
+      lastBootId: 'a',
+      changes: [],
+      lastProbeAt: START.toISOString(),
+    });
+  });
+
+  it('does not count the same bootId', () => {
+    expect(countRestarts(previous, 'a', START, undefined).changes).toEqual(
+      previous.changes,
+    );
+  });
+
+  it('counts a new bootId at the time of the check', () => {
+    expect(countRestarts(previous, 'b', START, undefined)).toEqual({
+      lastBootId: 'b',
+      changes: [at(-50).toISOString(), START.toISOString()],
+      lastProbeAt: START.toISOString(),
+    });
+  });
+
+  it('skips a new bootId when ops-finished is newer than the previous check', () => {
+    expect(countRestarts(previous, 'b', START, at(-2)).changes).toEqual(
+      previous.changes,
+    );
+  });
+
+  it('counts a new bootId when ops-finished is not newer than the previous check', () => {
+    expect(countRestarts(previous, 'b', START, at(-5)).changes).toHaveLength(2);
+  });
+
+  it('drops changes older than an hour and unreadable ones', () => {
+    expect(
+      countRestarts(
+        {
+          ...previous,
+          changes: [at(-60).toISOString(), 'x', at(-59).toISOString()],
+        },
+        'a',
+        START,
+        undefined,
+      ).changes,
+    ).toEqual([at(-59).toISOString()]);
+  });
+
+  it('keeps the bootId and the probe time when the API gave none', () => {
+    expect(countRestarts(previous, undefined, START, undefined)).toEqual(
+      previous,
+    );
+  });
+
+  it('is unhealthy from the third restart in the window', () => {
+    const changes = (count: number) =>
+      Array.from({ length: count }, () => START.toISOString());
+    expect(RESTARTS_BEFORE_ALERT).toBe(3);
+    expect(restartsHealthy({ changes: changes(2) })).toBe(true);
+    expect(restartsHealthy({ changes: changes(3) })).toBe(false);
   });
 });

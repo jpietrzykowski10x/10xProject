@@ -9,12 +9,11 @@ import {
 import type { ConfigService } from '@nestjs/config';
 import { EntityNotFoundError, QueryFailedError } from 'typeorm';
 import { type EnvConfig, validateEnv } from '../../config/env.js';
+import type { RequestFailureMonitor } from '../alerts/request-failure-monitor.js';
 import { withDenial } from '../logging/denial.js';
+import type { DenialLog } from '../logging/denial-log.js';
 import type { RequestWithContext } from '../logging/request-context.js';
-import {
-  DENIAL_LOG_WINDOW_MS,
-  SafeLoggingExceptionFilter,
-} from './safe-logging-exception.filter.js';
+import { SafeLoggingExceptionFilter } from './safe-logging-exception.filter.js';
 
 const ADDRESS = 'ktos@example.com';
 const USER_ID = '11111111-1111-4111-8111-111111111111';
@@ -92,10 +91,22 @@ describe('SafeLoggingExceptionFilter', () => {
   const reply = vi.fn();
   let logged: ReturnType<typeof vi.spyOn>;
   let warned: ReturnType<typeof vi.spyOn>;
+  // DenialLog writes the denial lines (its own spec); the filter only hands the denial over.
+  const denialLog = {
+    record: vi.fn<DenialLog['record']>(),
+  };
+  const monitor = {
+    serverError: vi.fn<RequestFailureMonitor['serverError']>(),
+    denial: vi.fn<RequestFailureMonitor['denial']>(),
+  };
 
   function createFilter(logStacks: boolean): SafeLoggingExceptionFilter {
     return Object.assign(
-      new SafeLoggingExceptionFilter(configStub(logStacks)),
+      new SafeLoggingExceptionFilter(
+        configStub(logStacks),
+        denialLog as unknown as DenialLog,
+        monitor as unknown as RequestFailureMonitor,
+      ),
       {
         httpAdapterHost: { httpAdapter: { reply, isHeadersSent: () => false } },
       },
@@ -104,6 +115,9 @@ describe('SafeLoggingExceptionFilter', () => {
 
   beforeEach(() => {
     reply.mockReset();
+    denialLog.record.mockReset();
+    monitor.serverError.mockReset();
+    monitor.denial.mockReset();
     logged = vi
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
@@ -161,6 +175,44 @@ describe('SafeLoggingExceptionFilter', () => {
     expect(line).toContain('Could not find any entity of type "User"');
     expect(line).toContain('"id": "u-1"');
     expect(line).not.toContain('\n');
+  });
+
+  it('adds the cause of a wrapped error, a failed query by its code only', () => {
+    const query = new QueryFailedError(
+      'INSERT INTO "user"',
+      [ADDRESS],
+      Object.assign(new Error(`duplicate key ${ADDRESS}`), { code: '23505' }),
+    );
+    const failure = new Error('Saving the account failed', { cause: query });
+
+    createFilter(false).catch(failure, host);
+
+    const [line] = logged.mock.calls[0] as [string];
+    expect(line).toMatch(
+      /: Saving the account failed caused by: QueryFailedError \(code: 23505\)$/,
+    );
+    expect(line).not.toContain(ADDRESS);
+  });
+
+  it('follows at most 3 levels of cause and names a cause that is not an object by its type', () => {
+    const deepest = new Error('level 4');
+    const chain = new Error('top', {
+      cause: new Error('level 1', {
+        cause: new Error('level 2', {
+          cause: new Error('level 3', { cause: deepest }),
+        }),
+      }),
+    });
+
+    createFilter(false).catch(chain, host);
+    createFilter(false).catch(new Error('wrapped', { cause: ADDRESS }), host);
+
+    const [[first], [second]] = logged.mock.calls as [[string], [string]];
+    expect(first).toMatch(
+      /: top caused by: level 1 caused by: level 2 caused by: level 3$/,
+    );
+    expect(second).toMatch(/: wrapped caused by: non-Error value \(string\)$/);
+    expect(second).not.toContain(ADDRESS);
   });
 
   it('keeps the URL, the query and the id from the path out of the line', () => {
@@ -295,28 +347,61 @@ describe('SafeLoggingExceptionFilter', () => {
     );
   });
 
+  describe('operator alert', () => {
+    it('counts a server error by method and route template', () => {
+      createFilter(false).catch(queryFailure(), host);
+      createFilter(false).catch(new ServiceUnavailableException(), host);
+
+      expect(monitor.serverError.mock.calls).toEqual([
+        ['PUT', '/subscriptions/:id'],
+        ['PUT', '/subscriptions/:id'],
+      ]);
+    });
+
+    it('counts a server error of a request without a route as unrouted', () => {
+      const unrouted = {
+        method: 'POST',
+        originalUrl: `/nowhere?email=${ADDRESS}`,
+        requestId: REQUEST_ID,
+      } as unknown as RequestWithContext;
+
+      createFilter(false).catch(queryFailure(), hostFor(unrouted, response));
+
+      expect(monitor.serverError).toHaveBeenCalledExactlyOnceWith(
+        'POST',
+        '(unrouted)',
+      );
+    });
+
+    it('does not count a client error', () => {
+      createFilter(false).catch(new BadRequestException('zly adres'), host);
+
+      expect(monitor.serverError).not.toHaveBeenCalled();
+    });
+  });
+
   describe('denials', () => {
-    const START = Date.parse('2026-11-23T10:00:00.000Z');
     const roleDenial = () =>
       withDenial(new ForbiddenException(), {
         code: 'role_missing',
         ids: { actor: USER_ID },
       });
 
-    it('logs a marked client error once, as a warn line in the Denials context, and keeps its response', () => {
+    it('hands a marked client error to DenialLog and keeps its response', () => {
       const denied = roleDenial();
 
       createFilter(true).catch(denied, host);
 
       expect(logged).not.toHaveBeenCalled();
-      expect(warned.mock.calls).toEqual([
-        [`role_missing 403 ${CONTEXT} actor=${USER_ID}`],
-      ]);
-      expect(warned.mock.contexts[0]).toMatchObject({ context: 'Denials' });
+      expect(denialLog.record).toHaveBeenCalledExactlyOnceWith(
+        { code: 'role_missing', ids: { actor: USER_ID } },
+        routedRequest(),
+        403,
+      );
       expect(reply).toHaveBeenCalledWith(response, denied.getResponse(), 403);
     });
 
-    it('logs the denial of a middleware error, read before the error is replaced', () => {
+    it('hands over the denial of a middleware error, read before the error is replaced', () => {
       const failure = withDenial(
         Object.assign(new Error('payload too large'), {
           expose: true,
@@ -328,7 +413,11 @@ describe('SafeLoggingExceptionFilter', () => {
 
       createFilter(true).catch(failure, host);
 
-      expect(warned.mock.calls).toEqual([[`body_too_large 413 ${CONTEXT}`]]);
+      expect(denialLog.record).toHaveBeenCalledExactlyOnceWith(
+        { code: 'body_too_large' },
+        routedRequest(),
+        413,
+      );
       expect(reply).toHaveBeenCalledWith(
         response,
         { statusCode: 413, message: 'payload too large' },
@@ -336,75 +425,42 @@ describe('SafeLoggingExceptionFilter', () => {
       );
     });
 
-    it('writes at most 10 lines per code a minute and reports the rest in the next window', () => {
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(START);
-      const filter = createFilter(false);
-
-      for (let i = 0; i < 11; i++) {
-        filter.catch(roleDenial(), host);
-      }
-      // Another code has its own limit.
-      filter.catch(
-        withDenial(new BadRequestException(), { code: 'validation' }),
-        host,
-      );
-
-      expect(warned).toHaveBeenCalledTimes(11);
-      expect(
-        warned.mock.calls.filter((call: unknown[]) =>
-          String(call[0]).startsWith('role_missing'),
-        ),
-      ).toHaveLength(10);
-      expect(reply).toHaveBeenCalledTimes(12);
-
-      vi.setSystemTime(START + DENIAL_LOG_WINDOW_MS);
-      filter.catch(roleDenial(), host);
-      filter.catch(roleDenial(), host);
-
-      expect(warned.mock.calls.slice(11)).toEqual([
-        [
-          `role_missing 403 ${CONTEXT} actor=${USER_ID} (suppressed 1 in the previous window)`,
-        ],
-        [`role_missing 403 ${CONTEXT} actor=${USER_ID}`],
-      ]);
-    });
-
     it('recognises a CSRF refusal by Sec-Fetch-Site with the origin of the request', () => {
+      const request = csrfRequest({
+        origin: 'https://Evil.Example:8443',
+        'sec-fetch-site': 'cross-site',
+      });
+
       createFilter(false).catch(
         new ForbiddenException(CSRF_SEC_FETCH_SITE),
-        hostFor(
-          csrfRequest({
-            origin: 'https://Evil.Example:8443',
-            'sec-fetch-site': 'cross-site',
-          }),
-          response,
-        ),
+        hostFor(request, response),
       );
 
-      expect(warned.mock.calls).toEqual([
-        [
-          `csrf_sec_fetch_site 403 POST (unrouted) user=- req=${REQUEST_ID} origin=https://evil.example:8443`,
-        ],
-      ]);
-      expect(JSON.stringify(warned.mock.calls)).not.toContain(ADDRESS);
+      expect(denialLog.record).toHaveBeenCalledExactlyOnceWith(
+        {
+          code: 'csrf_sec_fetch_site',
+          ids: { origin: 'https://evil.example:8443' },
+        },
+        request,
+        403,
+      );
     });
 
     it('recognises a CSRF refusal by Origin and keeps only scheme, host and port', () => {
+      const request = csrfRequest({
+        origin: `https://evil.example/path?email=${ADDRESS}`,
+      });
+
       createFilter(false).catch(
         new ForbiddenException(CSRF_ORIGIN),
-        hostFor(
-          csrfRequest({ origin: `https://evil.example/path?email=${ADDRESS}` }),
-          response,
-        ),
+        hostFor(request, response),
       );
 
-      expect(warned.mock.calls).toEqual([
-        [
-          `csrf_origin 403 POST (unrouted) user=- req=${REQUEST_ID} origin=https://evil.example`,
-        ],
-      ]);
-      expect(JSON.stringify(warned.mock.calls)).not.toContain(ADDRESS);
+      expect(denialLog.record).toHaveBeenCalledExactlyOnceWith(
+        { code: 'csrf_origin', ids: { origin: 'https://evil.example' } },
+        request,
+        403,
+      );
     });
 
     it.each([
@@ -417,11 +473,10 @@ describe('SafeLoggingExceptionFilter', () => {
         hostFor(csrfRequest(headers), response),
       );
 
-      expect(warned.mock.calls).toEqual([
-        [
-          `csrf_origin 403 POST (unrouted) user=- req=${REQUEST_ID} origin=${origin}`,
-        ],
-      ]);
+      expect(denialLog.record.mock.calls[0][0]).toEqual({
+        code: 'csrf_origin',
+        ids: { origin },
+      });
     });
 
     it('cuts a long origin to 100 characters', () => {
@@ -432,10 +487,10 @@ describe('SafeLoggingExceptionFilter', () => {
         hostFor(csrfRequest({ origin: longOrigin }), response),
       );
 
-      const line = String(warned.mock.calls[0][0]);
-      expect(line.slice(line.indexOf('origin=') + 'origin='.length)).toBe(
-        longOrigin.slice(0, 100),
-      );
+      expect(denialLog.record.mock.calls[0][0]).toEqual({
+        code: 'csrf_sec_fetch_site',
+        ids: { origin: longOrigin.slice(0, 100) },
+      });
     });
 
     it('does not log another 403 or a CSRF text with another status', () => {
@@ -444,6 +499,7 @@ describe('SafeLoggingExceptionFilter', () => {
       filter.catch(new ForbiddenException('Cannot manage this account'), host);
       filter.catch(new BadRequestException(CSRF_ORIGIN), host);
 
+      expect(denialLog.record).not.toHaveBeenCalled();
       expect(warned).not.toHaveBeenCalled();
     });
   });

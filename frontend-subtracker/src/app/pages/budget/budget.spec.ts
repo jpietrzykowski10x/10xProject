@@ -517,6 +517,39 @@ describe('Budget', () => {
     expect(report).not.toHaveBeenCalled();
   });
 
+  // 400 unusable_category (backend UnusableCategoryResponse): a category of the form was deleted;
+  // the list is read again and the message says so.
+  it('reads the budget again after a 400 unusable_category, with its own message', async () => {
+    const { httpTesting, fixture, loader, host } = await createPage();
+
+    await (await categoryField(loader, MUZYKA, LIMIT_LABEL)).input.setValue('20');
+    await (await saveButton(loader)).click();
+    httpTesting.expectOne({ method: 'PUT', url: BUDGET_URL }).flush(
+      {
+        statusCode: 400,
+        code: 'unusable_category',
+        message: 'categories must name only usable categories',
+        error: 'Bad Request',
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await fixture.whenStable();
+
+    httpTesting
+      .expectOne({ method: 'GET', url: BUDGET_URL })
+      .flush({ ...BUDGET, categories: [BUDGET.categories[0]] } satisfies BudgetResponse);
+    await fixture.whenStable();
+
+    const alerts = host.querySelectorAll('[role="alert"]');
+    expect(alerts).toHaveLength(1);
+    expect(text(alerts[0])).toBe(
+      'Jedna z kategorii została w międzyczasie usunięta. Sprawdź limity i zapisz ponownie.',
+    );
+    expect(host.querySelector(`[data-category="${MUZYKA}"]`)).toBeNull();
+    httpTesting.expectNone({ method: 'GET', url: TOTALS_URL });
+    expect(report).not.toHaveBeenCalled();
+  });
+
   it('keeps the typed form after another failure, with a message and without reading it again', async () => {
     const { httpTesting, fixture, loader, host } = await createPage();
 

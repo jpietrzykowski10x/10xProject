@@ -7,7 +7,15 @@ import {
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { accessMessage, deployedVersionFrom, renderErrorLines, serverLine } from './server-log';
+import {
+  accessMessage,
+  deployedVersionFrom,
+  type FatalKind,
+  fatalMessage,
+  renderErrorLines,
+  serverLine,
+  stackFrameLines,
+} from './server-log';
 
 /**
  * Browser assets live in ../browser in the dist layout, and in ./public in the
@@ -140,10 +148,32 @@ function readDeployInfo(): string | null {
 }
 
 /**
+ * A crash of the SSR process (an uncaught exception or an unhandled rejection) leaves one FATAL
+ * line in the log format above, with the frames of its stack on the following lines, and ends the
+ * process with code 1, as the API does; forever starts it again (P-N3). Only in a process that
+ * serves HTTP itself: under `ng serve` or the build's prerender the CLI owns the process.
+ */
+function installFatalHandlers(): void {
+  const handle = (kind: FatalKind) => (reason: unknown) => {
+    try {
+      console.error(serverLine('FATAL', 'Process', fatalMessage(kind, reason)));
+      for (const frame of stackFrameLines(reason)) {
+        console.error(frame);
+      }
+    } finally {
+      process.exit(1);
+    }
+  };
+  process.on('uncaughtException', handle('uncaughtException'));
+  process.on('unhandledRejection', handle('unhandledRejection'));
+}
+
+/**
  * Start the server if this module is the main entry point, or it is ran via PM2.
  * The server listens on the port defined by the `PORT` environment variable, or defaults to 4000.
  */
 if (listening) {
+  installFatalHandlers();
   const port = process.env['PORT'] || 4000;
   const version = deployedVersionFrom(readDeployInfo());
   app.listen(port, (error) => {

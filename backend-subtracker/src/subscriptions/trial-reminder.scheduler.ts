@@ -9,6 +9,7 @@ import { JobRunService } from '../jobs/job-run.service.js';
 import type { JobTrigger } from '../jobs/job-run.types.js';
 import { APP_TIME_ZONE, calendarDayIn } from '../shared/date/calendar-day.js';
 import { TrialReminderService } from './services/trial-reminder.service.js';
+import { trialReminderReport } from './trial-reminder.js';
 
 // Every day at 02:00 in Warsaw. On the spring DST change 02:00 does not exist and in autumn it
 // comes twice: a doubled run changes nothing (the marker) and a skipped day is caught up by the
@@ -18,7 +19,7 @@ export const TRIAL_REMINDER_CRON = '0 2 * * *';
 // Runs the trial reminder job once at startup (catching up the deploy window or a restart) and
 // every day at 02:00 in Warsaw. The logic lives in the service; this only picks "today" and hands
 // the run to JobRunService, which records it, logs the summary and alerts the operator when the
-// run fails or some users were not reminded (partial).
+// run fails or some users were not reminded (partial; failed when nobody was, trialReminderReport).
 @Injectable()
 export class TrialReminderScheduler
   implements OnApplicationBootstrap, BeforeApplicationShutdown
@@ -70,14 +71,7 @@ export class TrialReminderScheduler
     this.currentRun = this.jobRuns
       .track('trial-reminder', trigger, async () => {
         const today = calendarDayIn(APP_TIME_ZONE, new Date());
-        const result = await this.reminders.sendDue(today);
-        // Users whose mail failed stay due for the next run, lost reminders are not retried; the
-        // operator hears about both. Skipped users are no failure.
-        return {
-          counters: { ...result },
-          partial: result.usersFailed > 0 || result.remindersLost > 0,
-          lost: result.remindersLost > 0,
-        };
+        return trialReminderReport(await this.reminders.sendDue(today));
       })
       .finally(() => {
         this.running = false;

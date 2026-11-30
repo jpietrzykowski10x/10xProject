@@ -48,6 +48,11 @@ const NOT_FIELD = /[^a-zA-Z0-9_.]/g;
 const clean = (text: string, disallowed: RegExp) =>
   text.replace(disallowed, '?');
 
+// The code as a denial line shows it.
+export function cleanDenialCode(code: string): string {
+  return clean(code, NOT_CODE);
+}
+
 // `<code> <status> <request description> [<key>=<value> …] [fields=a,b]`, e.g.
 // `role_missing 403 GET /admin/users user=<uuid> req=<uuid> actor=<uuid>`.
 export function formatDenial(
@@ -56,7 +61,7 @@ export function formatDenial(
   requestDescription: string,
 ): string {
   const parts = [
-    clean(denial.code, NOT_CODE),
+    cleanDenialCode(denial.code),
     String(status),
     requestDescription,
   ];

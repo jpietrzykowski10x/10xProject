@@ -18,6 +18,9 @@ import {
   MailService,
   OPERATOR_ALERT_INTERVAL_MS,
   OPERATOR_ALERT_RETRY_MS,
+  SUMMARY_RETRY_FIRST_MS,
+  SUMMARY_RETRY_MAX_MS,
+  summaryRetryDelay,
 } from './mail.service.js';
 
 const baseEnv = {
@@ -303,18 +306,66 @@ describe('MailService', () => {
         type: UserMailType = MailType.MAGIC_LINK,
       ) => service.sendToUser(type, USER, content);
 
-      it('alerts at most once per interval after an accepted alert', async () => {
+      it('alerts at most once per interval and sends the skipped failures in a summary when it ends', async () => {
+        const { service, alerts, lastAlert } = failingSetup();
+
+        await fail(service);
+        await fail(service);
+        await fail(service);
+        expect(alerts()).toBe(1);
+
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS - 1);
+        expect(alerts()).toBe(1);
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(alerts()).toBe(2);
+        const summary = lastAlert();
+        expect(summary?.subject).toBe(
+          'SubTracker: nieudane wysyłki maili (podsumowanie)',
+        );
+        for (const part of [summary?.text, summary?.html]) {
+          expect(part).toContain(`typ: ${MailType.MAGIC_LINK}`);
+          expect(part).toContain('porażki od poprzedniego alarmu: 2');
+          expect(part).toContain('Szczegóły w wierszach mail i err.log.');
+          expect(part).not.toContain('sekret');
+          expect(part).not.toContain(USER);
+        }
+      });
+
+      it('opens a new window with an accepted summary and reports nothing twice', async () => {
+        const { service, alerts, lastAlert } = failingSetup();
+
+        await fail(service);
+        await fail(service);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        expect(alerts()).toBe(2);
+
+        // In the window of the summary: only counted, then summarised in turn.
+        await fail(service);
+        expect(alerts()).toBe(2);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        expect(alerts()).toBe(3);
+        expect(lastAlert()?.text).toContain(
+          'porażki od poprzedniego alarmu: 1',
+        );
+
+        // Nothing skipped in that window: no summary, and the next failure alerts at once.
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        expect(alerts()).toBe(3);
+        await fail(service);
+        expect(alerts()).toBe(4);
+        expect(lastAlert()?.text).toContain(
+          'pominięte od poprzedniego alarmu: 0',
+        );
+      });
+
+      it('sends no summary when the window skipped nothing', async () => {
         const { service, alerts } = failingSetup();
 
         await fail(service);
-        await fail(service);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
         expect(alerts()).toBe(1);
 
-        vi.advanceTimersByTime(OPERATOR_ALERT_INTERVAL_MS - 1);
-        await fail(service);
-        expect(alerts()).toBe(1);
-
-        vi.advanceTimersByTime(1);
         await fail(service);
         expect(alerts()).toBe(2);
       });
@@ -329,66 +380,97 @@ describe('MailService', () => {
         expect(lastAlert()?.text).toContain(`typ: ${MailType.TRIAL_REMINDER}`);
       });
 
-      it('retries a failed alert after the retry delay, not the interval', async () => {
-        const { service, alerts, setOperatorUp } = failingSetup();
-        setOperatorUp(false);
-
-        await fail(service);
-        expect(alerts()).toBe(1);
-
-        setOperatorUp(true);
-        vi.advanceTimersByTime(OPERATOR_ALERT_RETRY_MS - 1000);
-        await fail(service);
-        expect(alerts()).toBe(1);
-
-        vi.advanceTimersByTime(1000);
-        await fail(service);
-        expect(alerts()).toBe(2);
-      });
-
-      it('reports the skipped failures in the next alert and resets them after it', async () => {
-        const { service, alerts, lastAlert } = failingSetup();
-
-        await fail(service);
-        await fail(service);
-        await fail(service);
-        vi.advanceTimersByTime(OPERATOR_ALERT_INTERVAL_MS);
-        await fail(service);
-        expect(alerts()).toBe(2);
-        for (const part of [lastAlert()?.text, lastAlert()?.html]) {
-          expect(part).toContain('pominięte od poprzedniego alarmu: 2');
-        }
-
-        vi.advanceTimersByTime(OPERATOR_ALERT_INTERVAL_MS);
-        await fail(service);
-        expect(alerts()).toBe(3);
-        expect(lastAlert()?.text).toContain(
-          'pominięte od poprzedniego alarmu: 0',
-        );
-      });
-
-      it('counts a failure whose alert failed, and what that alert reported, in the next one', async () => {
+      it('retries a failed alert after the retry delay, not the interval, and reports the failures it lost', async () => {
         const { service, alerts, lastAlert, setOperatorUp } = failingSetup();
+        setOperatorUp(false);
 
         await fail(service);
-        await fail(service);
-        vi.advanceTimersByTime(OPERATOR_ALERT_INTERVAL_MS);
-        setOperatorUp(false);
-        await fail(service);
-        expect(lastAlert()?.text).toContain(
-          'pominięte od poprzedniego alarmu: 1',
-        );
+        expect(alerts()).toBe(1);
 
         setOperatorUp(true);
-        vi.advanceTimersByTime(OPERATOR_ALERT_RETRY_MS);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_RETRY_MS - 1000);
         await fail(service);
-        expect(alerts()).toBe(3);
+        expect(alerts()).toBe(1);
+
+        await vi.advanceTimersByTimeAsync(1000);
+        await fail(service);
+        expect(alerts()).toBe(2);
+        // The failure of the lost alert and the one skipped after it.
         expect(lastAlert()?.text).toContain(
           'pominięte od poprzedniego alarmu: 2',
         );
       });
 
-      it('sends one alert for parallel failures and counts the other as skipped', async () => {
+      it('retries a failed summary after 15 min, not a minute, with its count kept', async () => {
+        const { service, alerts, lastAlert, setOperatorUp } = failingSetup();
+
+        await fail(service);
+        await fail(service);
+        setOperatorUp(false);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        expect(alerts()).toBe(2);
+        expect(lastAlert()?.text).toContain(
+          'porażki od poprzedniego alarmu: 1',
+        );
+
+        // No further failure of the type is needed for the count to be reported.
+        setOperatorUp(true);
+        await vi.advanceTimersByTimeAsync(SUMMARY_RETRY_FIRST_MS - 1);
+        expect(alerts()).toBe(2);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(alerts()).toBe(3);
+        expect(lastAlert()?.subject).toBe(
+          'SubTracker: nieudane wysyłki maili (podsumowanie)',
+        );
+        expect(lastAlert()?.text).toContain(
+          'porażki od poprzedniego alarmu: 1',
+        );
+
+        // The accepted retry opens a new window: the next failure is only counted.
+        await fail(service);
+        expect(alerts()).toBe(3);
+      });
+
+      it('keeps retrying a failed summary with a growing delay and adds the failures that came meanwhile', async () => {
+        const { service, alerts, lastAlert, setOperatorUp } = failingSetup();
+
+        await fail(service);
+        await fail(service);
+        setOperatorUp(false);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        expect(alerts()).toBe(2);
+        await fail(service);
+        await vi.advanceTimersByTimeAsync(SUMMARY_RETRY_FIRST_MS);
+        expect(alerts()).toBe(3);
+
+        // The second retry waits twice as long.
+        setOperatorUp(true);
+        await vi.advanceTimersByTimeAsync(2 * SUMMARY_RETRY_FIRST_MS - 1);
+        expect(alerts()).toBe(3);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(alerts()).toBe(4);
+        expect(lastAlert()?.text).toContain(
+          'porażki od poprzedniego alarmu: 2',
+        );
+      });
+
+      it('does not retry a failed summary after shutdown', async () => {
+        const { service, alerts, setOperatorUp } = failingSetup();
+
+        await fail(service);
+        await fail(service);
+        setOperatorUp(false);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        expect(alerts()).toBe(2);
+
+        service.onApplicationShutdown();
+        await vi.advanceTimersByTimeAsync(SUMMARY_RETRY_MAX_MS);
+
+        expect(alerts()).toBe(2);
+        expect(vi.getTimerCount()).toBe(0);
+      });
+
+      it('sends one alert for parallel failures and the other in the summary', async () => {
         const { service, send, alerts, lastAlert } = failingSetup();
         let acceptAlert: () => void = () => undefined;
         send.mockImplementationOnce(() =>
@@ -408,11 +490,10 @@ describe('MailService', () => {
         await first;
         expect(alerts()).toBe(1);
 
-        vi.advanceTimersByTime(OPERATOR_ALERT_INTERVAL_MS);
-        await fail(service);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
         expect(alerts()).toBe(2);
         expect(lastAlert()?.text).toContain(
-          'pominięte od poprzedniego alarmu: 1',
+          'porażki od poprzedniego alarmu: 1',
         );
       });
 
@@ -438,12 +519,76 @@ describe('MailService', () => {
         acceptAlert();
         await first;
 
-        vi.advanceTimersByTime(OPERATOR_ALERT_INTERVAL_MS);
-        await fail(service);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
         expect(alerts()).toBe(2);
         expect(lastAlert()?.text).toContain(
-          'pominięte od poprzedniego alarmu: 1',
+          'porażki od poprzedniego alarmu: 1',
         );
+      });
+
+      it('waits for a summary on the way in alertsSent()', async () => {
+        const { service, send, alerts } = failingSetup();
+        await fail(service);
+        await fail(service);
+        let acceptSummary: () => void = () => undefined;
+        send.mockImplementationOnce(
+          () =>
+            new Promise<void>((resolve) => {
+              acceptSummary = resolve;
+            }),
+        );
+
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        expect(alerts()).toBe(2);
+        let done = false;
+        const waiting = service.alertsSent().then(() => {
+          done = true;
+        });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(done).toBe(false);
+
+        acceptSummary();
+        await waiting;
+        expect(done).toBe(true);
+      });
+
+      it('waits for an alert on the way before the application shuts down', async () => {
+        const { service, send, alerts } = failingSetup();
+        let acceptAlert: () => void = () => undefined;
+        send.mockImplementationOnce(() =>
+          Promise.reject(new Error('smtp down')),
+        );
+        send.mockImplementationOnce(
+          () =>
+            new Promise<void>((resolve) => {
+              acceptAlert = resolve;
+            }),
+        );
+
+        const failing = fail(service);
+        await vi.waitFor(() => expect(alerts()).toBe(1));
+        let done = false;
+        const shuttingDown = service.beforeApplicationShutdown().then(() => {
+          done = true;
+        });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(done).toBe(false);
+
+        acceptAlert();
+        await failing;
+        await shuttingDown;
+        expect(done).toBe(true);
+      });
+
+      it('sends no summary after shutdown', async () => {
+        const { service, alerts } = failingSetup();
+        await fail(service);
+        await fail(service);
+
+        service.onApplicationShutdown();
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+
+        expect(alerts()).toBe(1);
       });
     });
 
@@ -784,5 +929,27 @@ describe('MailService', () => {
       expect(send).not.toHaveBeenCalled();
       expect(rows).toEqual([]);
     });
+  });
+});
+
+describe('summaryRetryDelay', () => {
+  it('starts at 15 min, doubles and stops growing at 6 h', () => {
+    const minutes = [1, 2, 3, 4, 5, 6, 20].map(
+      (attempt) => summaryRetryDelay(attempt) / 60_000,
+    );
+
+    expect(minutes).toEqual([15, 30, 60, 120, 240, 360, 360]);
+    expect(SUMMARY_RETRY_MAX_MS).toBe(6 * 60 * 60 * 1000);
+  });
+
+  it('makes at most ~8 attempts during a day-long outage', () => {
+    let elapsed = 0;
+    let attempts = 0;
+    while (elapsed < 24 * 60 * 60 * 1000) {
+      attempts += 1;
+      elapsed += summaryRetryDelay(attempts);
+    }
+
+    expect(attempts).toBeLessThanOrEqual(8);
   });
 });

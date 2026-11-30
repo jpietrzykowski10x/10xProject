@@ -89,6 +89,8 @@ describe('Jobs — run register (e2e)', () => {
       expect(runs[0].outcome, job).toBe('success');
       expect(runs[0].finishedAt, job).toBeInstanceOf(Date);
       expect(runs[0].counters, job).toEqual(expect.any(Object));
+      // A success needs no alert.
+      expect(runs[0].alertSent, job).toBeNull();
     }
   });
 
@@ -152,6 +154,8 @@ describe('Jobs — run register (e2e)', () => {
       outcome: 'failed',
       counters: null,
       failure: 'trial_to_active: 57014',
+      // The stubbed transport accepted the alert.
+      alertSent: true,
     });
     expect(runs[0].finishedAt).toBeInstanceOf(Date);
 
@@ -311,20 +315,24 @@ describe('Jobs — run register (e2e)', () => {
     });
   });
 
-  // J4: a run in which some users got no reminder must not look like a success.
+  // J4: a run in which some users got no reminder must not look like a success. One user is
+  // reminded, so the run is partial, not failed (J-N2).
   it('records a trial reminder run with a failed mail as partial and mails the operator', async () => {
     const { postSubscription } = subscriptionRequests(e2e);
     const failing = await e2e.signIn();
+    const reminded = await e2e.signIn();
     const trialEndDate = addDays(calendarDayIn(APP_TIME_ZONE, new Date()), 3);
-    await postSubscription(
-      failing.cookie,
-      subscriptionBody({
-        name: 'Partial run trial',
-        status: 'trial',
-        trialEndDate,
-        nextBillingDate: trialEndDate,
-      }),
-    ).expect(201);
+    for (const account of [failing, reminded]) {
+      await postSubscription(
+        account.cookie,
+        subscriptionBody({
+          name: 'Partial run trial',
+          status: 'trial',
+          trialEndDate,
+          nextBillingDate: trialEndDate,
+        }),
+      ).expect(201);
+    }
     e2e.failMailTo(failing.address, true);
     const since = new Date();
     const sentBefore = sent.length;
@@ -348,8 +356,11 @@ describe('Jobs — run register (e2e)', () => {
       job: 'trial-reminder',
       trigger: 'cron',
       outcome: 'partial',
+      failure: null,
+      alertSent: true,
     });
     expect(runs[0].counters?.usersFailed).toBeGreaterThanOrEqual(1);
+    expect(runs[0].counters?.usersNotified).toBeGreaterThanOrEqual(1);
 
     // MailService may add its own "failed mail" alert; the run's alert is the one by subject.
     const runAlerts = sent
@@ -360,5 +371,47 @@ describe('Jobs — run register (e2e)', () => {
           mail.subject === 'SubTracker: zadanie trial-reminder — partial',
       );
     expect(runAlerts).toHaveLength(1);
+  });
+
+  // J-N2: when every user's mail failed, the run did none of its work: failed, with its counters.
+  it('records a trial reminder run in which every user failed as failed, with its counters', async () => {
+    const counters: TrialReminderRunResult = {
+      usersNotified: 0,
+      remindersSent: 0,
+      usersSkipped: 0,
+      usersFailed: 2,
+      remindersLost: 0,
+    };
+    const sendDue = vi
+      .spyOn(e2e.app.get(TrialReminderService), 'sendDue')
+      .mockResolvedValueOnce(counters);
+    const logError = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const since = new Date();
+    const sentBefore = sent.length;
+
+    try {
+      await e2e.app.get(TrialReminderScheduler).daily();
+    } finally {
+      sendDue.mockRestore();
+      logError.mockRestore();
+    }
+
+    const runs = await runsSince(since);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({
+      job: 'trial-reminder',
+      trigger: 'cron',
+      outcome: 'failed',
+      counters,
+      failure: 'send: all_users_failed',
+      alertSent: true,
+    });
+    const mails = sent.slice(sentBefore).filter((mail) => mail.to === operator);
+    expect(mails.map((mail) => mail.subject)).toEqual([
+      'SubTracker: zadanie trial-reminder — failed',
+    ]);
+    expect(mails[0].text).toContain('przyczyna: send: all_users_failed');
   });
 });

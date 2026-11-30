@@ -1,10 +1,11 @@
 // The watchdog run: `deploy/mydevil/watchdog.sh` starts it from crontab every 5 minutes (on the
-// server `cli/watchdog.js` with the API's .env exported). Checks the API, the frontend and the
-// jobs reported by /health, and mails the operator by the policy in src/watchdog/. Uses no
-// database and no Nest: it must work exactly when the API or the database is down. Exit code 1
-// only when it cannot run at all (bad env); every other problem is one line in its log.
+// server `cli/watchdog.js` with the API's .env exported). Checks the API, the frontend, the jobs
+// reported by /health and how often the API restarted, and mails the operator by the policy in
+// src/watchdog/. Uses no database and no Nest: it must work exactly when the API or the database
+// is down. Exit code 1 only when it cannot run at all (bad env); every other problem is one line in
+// its log. Every run that gets that far ends with the heartbeat the API's watchdog-liveness job
+// checks.
 import { existsSync } from 'node:fs';
-import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { type EnvConfig, validateEnv } from '../config/env.js';
 import { createMailTransport } from '../mail/mail.transport.js';
 import type { MailContent } from '../mail/mail.types.js';
@@ -12,11 +13,15 @@ import {
   type HttpAnswer,
   WATCHDOG_TIMEOUT_MS,
   type WatchdogConfig,
-  parseWatchdogState,
   readWatchdogConfig,
   runWatchdog,
 } from '../watchdog/run-watchdog.js';
-import type { WatchdogState } from '../watchdog/watchdog-policy.js';
+import {
+  modifiedAt,
+  readStateFile,
+  writeHeartbeatFile,
+  writeStateFile,
+} from '../watchdog/watchdog-files.js';
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -47,45 +52,6 @@ async function get(
   } catch {
     // Refused, reset or timed out: the target did not answer.
     return undefined;
-  }
-}
-
-async function readState(file: string): Promise<WatchdogState> {
-  let text: string;
-  try {
-    text = await readFile(file, 'utf8');
-  } catch (error) {
-    // No file yet (first run) is normal; anything else is worth a line.
-    if (!(
-      error instanceof Error &&
-      'code' in error &&
-      error.code === 'ENOENT'
-    )) {
-      log(
-        `cannot read the state file, starting from an empty state: ${errorText(error)}`,
-      );
-    }
-    return {};
-  }
-  try {
-    return parseWatchdogState(JSON.parse(text));
-  } catch {
-    log('the state file is damaged, starting from an empty state');
-    return {};
-  }
-}
-
-// Written next to the target and renamed over it, so a run cut short never leaves half a file.
-async function writeState(file: string, state: WatchdogState): Promise<void> {
-  const temporary = `${file}.${process.pid}.tmp`;
-  try {
-    await writeFile(temporary, `${JSON.stringify(state, null, 2)}\n`, {
-      mode: 0o600,
-    });
-    await rename(temporary, file);
-  } catch (error) {
-    await rm(temporary, { force: true });
-    throw error;
   }
 }
 
@@ -130,8 +96,10 @@ if (ready === undefined) {
   const { env, config } = ready;
   await runWatchdog(config, {
     get,
-    readState: () => readState(config.stateFile),
-    writeState: (state) => writeState(config.stateFile, state),
+    readState: () => readStateFile(config.stateFile),
+    writeState: (state) => writeStateFile(config.stateFile, state),
+    writeHeartbeat: (now) => writeHeartbeatFile(config.heartbeatFile, now),
+    opsFinishedAt: () => modifiedAt(config.opsFinishedFile),
     sendMail: mailSender(env),
     log,
     now: () => new Date(),

@@ -12,6 +12,7 @@ import {
 import type { Request, Response } from 'express';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
 import { Public } from '../../shared/decorators/public.decorator.js';
+import { DenialLog } from '../../shared/logging/denial-log.js';
 import type { AuthUser } from '../../shared/types/auth-user.js';
 import { DeleteAccountDto } from '../dtos/delete-account.dto.js';
 import { RegisterDto } from '../dtos/register.dto.js';
@@ -27,6 +28,7 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly sessions: SessionService,
     private readonly accountDeletion: AccountDeletionService,
+    private readonly denials: DenialLog,
   ) {}
 
   // Answers the same whether or not the address has an account; only a blocked account gets a 403
@@ -70,8 +72,34 @@ export class AuthController {
   @Public()
   @Get('session')
   @Header('Cache-Control', 'no-store')
-  async session(@Req() request: Request): Promise<{ user: AuthUser | null }> {
-    return { user: await this.sessions.authenticate(request) };
+  async session(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<{ user: AuthUser | null }> {
+    const result = await this.sessions.check(request);
+    if ('user' in result) {
+      return { user: result.user };
+    }
+    // A cookie that was sent but refused is a signal (L-N2): a regression that signs everyone out
+    // leaves denial lines and, for session_unknown from 20 in 10 minutes, an operator alert. No
+    // cookie at all is the normal visit of a guest and leaves nothing. The refused cookie is
+    // cleared, so the same browser does not repeat the denial on every visit. The answer stays
+    // `user: null` either way.
+    if (result.reason !== 'session_missing') {
+      this.sessions.clearCookie(response);
+      this.denials.record(
+        {
+          code: result.reason,
+          ids:
+            result.sessionId === undefined
+              ? undefined
+              : { session: result.sessionId },
+        },
+        request,
+        HttpStatus.OK,
+      );
+    }
+    return { user: null };
   }
 
   @Get('me')

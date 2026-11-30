@@ -32,3 +32,19 @@ it('writes nothing for a 401, which the session-expired interceptor already hand
     consoleError.mockRestore();
   }
 });
+
+// L-N10: GET /auth/session answers a signed-out visitor with `user: null`, so a 401 from it is a
+// fault the caller marks as unexpected; it is then reported like any other error.
+it('writes a 401 the caller marks as unexpected', () => {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const error = new HttpErrorResponse({ status: 401, url: 'http://localhost:3000/auth/session' });
+
+    TestBed.inject(ErrorReporter).report('authGuard', error, { unexpected401: true });
+
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(consoleError).toHaveBeenCalledWith('[authGuard] HTTP 401 /auth/session', error);
+  } finally {
+    consoleError.mockRestore();
+  }
+});

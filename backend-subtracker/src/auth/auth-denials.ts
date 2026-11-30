@@ -25,3 +25,11 @@ export type SessionRejection =
   | 'session_revoked'
   | 'session_expired'
   | 'session_inactive';
+
+// The 403 account_blocked of register and request-link (with `account=`): a blocked owner who keeps
+// trying to sign in, worth seeing next to the admin's block.
+export const SIGNIN_ACCOUNT_BLOCKED_DENIAL = 'signin_account_blocked';
+
+// The 400 of POST /auth/delete-account when the confirmed address is not the account's (with
+// `account=`, never the typed address).
+export const DELETE_EMAIL_MISMATCH_DENIAL = 'delete_email_mismatch';

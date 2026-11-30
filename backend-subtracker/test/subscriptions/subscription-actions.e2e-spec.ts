@@ -1,5 +1,6 @@
 import { Subscription } from '../../src/subscriptions/entities/subscription.entity.js';
 import type { SubscriptionResponse } from '../../src/subscriptions/subscription.types.js';
+import { requestIdOf, spyOnDenials } from '../support/denial-lines.js';
 import { createE2eApp, UNKNOWN_ID } from '../support/e2e-app.js';
 import { subscriptionBody, subscriptionRequests } from './subscriptions-e2e.js';
 
@@ -12,7 +13,7 @@ describe('Subscriptions — cancel and resume (e2e)', () => {
   // the backend-e2e job) with a fake mail transport. Every row these tests create hangs off a
   // recognisable address and is removed at the end.
   const e2e = createE2eApp({ addressPrefix: 'e2e-subscriptions-actions-' });
-  const { repository, signIn, twoAccounts } = e2e;
+  const { repository, signIn, twoAccounts, userIdOf } = e2e;
   const {
     postSubscription,
     cancelSubscription,
@@ -24,6 +25,10 @@ describe('Subscriptions — cancel and resume (e2e)', () => {
   beforeAll(() => e2e.start());
 
   afterAll(() => e2e.close());
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   const create = async (
     cookie: string,
@@ -87,9 +92,9 @@ describe('Subscriptions — cancel and resume (e2e)', () => {
     ['resume', 'trial'],
     ['resume', 'cancelled'],
   ])(
-    'answers 409 to %s on a %s subscription and changes nothing',
+    'answers 409 to %s on a %s subscription, logged as wrong_status, and changes nothing',
     async (action, status) => {
-      const { cookie } = await signIn();
+      const { address, cookie } = await signIn();
       const created = await create(cookie, {
         status,
         ...(status === 'trial' ? { trialEndDate: TRIAL_END } : {}),
@@ -100,8 +105,14 @@ describe('Subscriptions — cancel and resume (e2e)', () => {
       const request =
         action === 'cancel' ? cancelSubscription : resumeSubscription;
 
-      await request(cookie, created.id).expect(409);
+      const denials = spyOnDenials();
 
+      const refused = await request(cookie, created.id).expect(409);
+
+      expect(denials.lines()).toEqual([
+        `wrong_status 409 POST /subscriptions/:id/${action} user=${await userIdOf(address)} req=${requestIdOf(refused)} subscription=${created.id} action=${action}`,
+      ]);
+      expect(denials.allWarnings()).not.toContain(address);
       expect(
         await repository(Subscription).findOneByOrFail({ id: created.id }),
       ).toEqual(stored);
@@ -109,12 +120,21 @@ describe('Subscriptions — cancel and resume (e2e)', () => {
   );
 
   it('answers 404 to an unknown id and 400 to an id that is not a UUID', async () => {
-    const { cookie } = await signIn();
+    const { address, cookie } = await signIn();
+    const denials = spyOnDenials();
 
     await cancelSubscription(cookie, UNKNOWN_ID).expect(404);
     await resumeSubscription(cookie, UNKNOWN_ID).expect(404);
-    await cancelSubscription(cookie, 'not-a-uuid').expect(400);
-    await resumeSubscription(cookie, 'not-a-uuid').expect(400);
+    const cancel = await cancelSubscription(cookie, 'not-a-uuid').expect(400);
+    const resume = await resumeSubscription(cookie, 'not-a-uuid').expect(400);
+
+    // The 404s leave no line.
+    const userId = await userIdOf(address);
+    expect(denials.lines()).toEqual([
+      `invalid_id 400 POST /subscriptions/:id/cancel user=${userId} req=${requestIdOf(cancel)} fields=id`,
+      `invalid_id 400 POST /subscriptions/:id/resume user=${userId} req=${requestIdOf(resume)} fields=id`,
+    ]);
+    expect(denials.allWarnings()).not.toContain('not-a-uuid');
   });
 
   it('keeps a cancelled subscription in the totals until it is closed', async () => {

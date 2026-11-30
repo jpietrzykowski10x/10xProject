@@ -1,6 +1,7 @@
 import type { EventEmitter } from 'node:events';
 import { QueryFailedError } from 'typeorm';
 import { failureCodeOf } from '../database/failure-code.js';
+import { stackFrames } from '../logging/log-format.js';
 
 export type FatalKind = 'uncaughtException' | 'unhandledRejection';
 
@@ -20,9 +21,22 @@ export function fatalLine(kind: FatalKind, reason: unknown): string {
   return `Fatal ${kind}: ${reason.name}: ${message}`;
 }
 
-// Logs an uncaught exception or an unhandled rejection in one line and ends the process with code
-// 1, so a crash is no longer silent; the process manager (forever) starts it again. `target` is the
-// process; tests pass their own emitter.
+// The fatal line, then the frames of the error's stack, indented, one per line (P-N2): where the
+// crash happened, without the stack's header (fatalLine already gives name and message, safely).
+// Frames hold only function and file names, so they are written whatever LOG_ERROR_STACKS says:
+// the handlers start before the env is validated.
+export function fatalReport(kind: FatalKind, reason: unknown): string {
+  const frames =
+    reason instanceof Error ? stackFrames(reason.stack) : ([] as string[]);
+  return [
+    fatalLine(kind, reason),
+    ...frames.map((frame) => `    ${frame}`),
+  ].join('\n');
+}
+
+// Logs an uncaught exception or an unhandled rejection (its fatal line and frames) and ends the
+// process with code 1, so a crash is no longer silent; the process manager (forever) starts it
+// again. `target` is the process; tests pass their own emitter.
 export function installFatalHandlers(
   log: (line: string) => void,
   exit: (code: number) => void,
@@ -30,7 +44,7 @@ export function installFatalHandlers(
 ): void {
   const handle = (kind: FatalKind) => (reason: unknown) => {
     try {
-      log(fatalLine(kind, reason));
+      log(fatalReport(kind, reason));
     } finally {
       exit(1);
     }
