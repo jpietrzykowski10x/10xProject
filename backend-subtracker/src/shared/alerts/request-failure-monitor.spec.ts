@@ -6,6 +6,7 @@ import {
   DENIAL_ALERT_THRESHOLD,
   REQUEST_ALERT_BUDGET,
   REQUEST_ALERT_COOLDOWN_MS,
+  REQUEST_ALERT_MAX_QUIET_MS,
   REQUEST_ALERT_WINDOW_MS,
   RequestFailureMonitor,
   SERVER_ERROR_ALERT_THRESHOLD,
@@ -83,7 +84,8 @@ describe('RequestFailureMonitor', () => {
 
     it('sends a summary at the end of the quiet time when more errors came', async () => {
       serverErrors(SERVER_ERROR_ALERT_THRESHOLD);
-      serverErrors(7);
+      // Fewer than a series' worth: the problem has calmed down.
+      serverErrors(SERVER_ERROR_ALERT_THRESHOLD - 1);
 
       await vi.advanceTimersByTimeAsync(REQUEST_ALERT_COOLDOWN_MS - 1);
       expect(alerts()).toHaveLength(1);
@@ -94,7 +96,7 @@ describe('RequestFailureMonitor', () => {
       expect(summary.subject).toBe(
         'SubTracker: podsumowanie po alarmie (PUT /subscriptions/:id)',
       );
-      expect(summary.text).toContain('W ciągu 15 min po alarmie: jeszcze 7.');
+      expect(summary.text).toContain('W ciągu 15 min po alarmie: jeszcze 4.');
       expect(summary.text).toContain('rodzaj: 5xx');
       expect(summary.text).toContain(`wersja: ${VERSION}`);
 
@@ -386,6 +388,157 @@ describe('RequestFailureMonitor', () => {
 
       expect(alerts()).toHaveLength(3);
       expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
+  describe('back-off during a long-lasting problem', () => {
+    const MINUTE = 60 * 1000;
+    const HOUR = 60 * MINUTE;
+
+    // Calls `each` at the start of every minute, then lets the minute pass (timers included).
+    async function everyMinute(
+      minutes: number,
+      each: () => void,
+    ): Promise<void> {
+      for (let i = 0; i < minutes; i++) {
+        each();
+        await vi.advanceTimersByTimeAsync(MINUTE);
+      }
+    }
+
+    // Times (minutes since START) of the combined mails.
+    const combinedAt: number[] = [];
+    beforeEach(() => {
+      combinedAt.length = 0;
+      notify.mockImplementation((alert) => {
+        if (!alert.subject.startsWith('SubTracker: seria')) {
+          combinedAt.push((Date.now() - START) / MINUTE);
+        }
+        return Promise.resolve(true);
+      });
+    });
+
+    const nextQuietTimes = (): number[] =>
+      alerts().flatMap((alert) =>
+        [...alert.text.matchAll(/następna przerwa (\d+) min/g)].map(
+          ([, minutes]) => Number(minutes),
+        ),
+      );
+
+    it('doubles the quiet time of a key that keeps failing, up to 6 h, and reports it only in combined mails', async () => {
+      expect(REQUEST_ALERT_MAX_QUIET_MS).toBe(6 * HOUR);
+
+      await everyMinute(16 * 60, () => serverErrors(1));
+
+      // One series alert (minute 4), then one report per quiet time (ending at 19, 49, 109, 229,
+      // 469 and 829), each in a combined mail one window later.
+      expect(alerts()[0].subject).toBe(
+        'SubTracker: seria błędów 5xx (PUT /subscriptions/:id)',
+      );
+      expect(alerts()).toHaveLength(7);
+      expect(nextQuietTimes()).toEqual([30, 60, 120, 240, 360, 360]);
+      expect(alerts()[1].subject).toBe('SubTracker: serie trwają (1)');
+      expect(alerts()[1].text.split('\n')).toEqual([
+        'Po przerwie w alarmach (każda kolejna dwa razy dłuższa, najwyżej 6 h):',
+        '- 5xx PUT /subscriptions/:id: jeszcze 14 w ciągu 15 min, trwa, następna przerwa 30 min',
+        `wersja: ${VERSION}`,
+        'Szczegóły w logu API (linie ExceptionsHandler i Denials).',
+      ]);
+    });
+
+    it('doubles the quiet time when the next series comes soon after it, and starts again at 15 min after a long enough pause', async () => {
+      serverErrors(SERVER_ERROR_ALERT_THRESHOLD);
+      await vi.advanceTimersByTimeAsync(REQUEST_ALERT_COOLDOWN_MS);
+
+      // Right after the quiet time: the next one is 30 min.
+      serverErrors(SERVER_ERROR_ALERT_THRESHOLD);
+      serverErrors(2);
+      await vi.advanceTimersByTimeAsync(30 * MINUTE);
+      expect(alerts()).toHaveLength(3);
+      expect(alerts()[2].text).toContain(
+        'W ciągu 30 min po alarmie: jeszcze 2.',
+      );
+
+      // 29 min after it ended (less than the 30 min it lasted): 60 min.
+      await vi.advanceTimersByTimeAsync(29 * MINUTE);
+      serverErrors(SERVER_ERROR_ALERT_THRESHOLD + 1);
+      await vi.advanceTimersByTimeAsync(60 * MINUTE);
+      expect(alerts()).toHaveLength(5);
+      expect(alerts()[4].text).toContain(
+        'W ciągu 60 min po alarmie: jeszcze 1.',
+      );
+
+      // 60 min without a series after a 60 min quiet time: back to 15 min.
+      await vi.advanceTimersByTimeAsync(60 * MINUTE);
+      serverErrors(SERVER_ERROR_ALERT_THRESHOLD + 1);
+      await vi.advanceTimersByTimeAsync(REQUEST_ALERT_COOLDOWN_MS);
+      expect(alerts()).toHaveLength(7);
+      expect(alerts()[6].text).toContain(
+        'W ciągu 15 min po alarmie: jeszcze 1.',
+      );
+      expect(combinedAt).toHaveLength(3);
+    });
+
+    it('doubles the budget window while it reports something and starts again at 15 min after the problem', async () => {
+      const routes = ['/a', '/b', '/c', '/d', '/e'];
+      await everyMinute(3 * 60, () => {
+        for (const route of routes) {
+          serverErrors(1, route);
+        }
+      });
+
+      // Series at minute 4: 3 alerts, 2 folded; then one combined mail per window of 15, 30, 60 min.
+      expect(alerts().filter((a) => a.subject.includes('seria'))).toHaveLength(
+        3,
+      );
+      expect(combinedAt).toEqual([19, 49, 109]);
+      expect(alerts()[3].text).toContain(
+        'Limit 3 alarmów serii na 15 min został wyczerpany',
+      );
+
+      // The problem ends; once everything is reported, a new one gets a 15 min window again.
+      await vi.advanceTimersByTimeAsync(24 * HOUR);
+      const before = alerts().length;
+      const restart = (Date.now() - START) / MINUTE;
+      for (const route of routes.slice(0, REQUEST_ALERT_BUDGET + 1)) {
+        serverErrors(SERVER_ERROR_ALERT_THRESHOLD, route);
+      }
+      await vi.advanceTimersByTimeAsync(REQUEST_ALERT_COOLDOWN_MS);
+
+      const fresh = alerts().slice(before);
+      expect(fresh).toHaveLength(REQUEST_ALERT_BUDGET + 1);
+      expect(fresh.at(-1)?.text).toContain(
+        'Limit 3 alarmów serii na 15 min został wyczerpany',
+      );
+      expect(combinedAt.at(-1)).toBe(restart + 15);
+    });
+
+    it('sends about 10 mails during a day-long outage of 5 routes and 2 codes, and 4 a day after', async () => {
+      const routes = ['/a', '/b', '/c', '/d', '/e'];
+      const fail = (): void => {
+        for (const route of routes) {
+          serverErrors(1, route);
+        }
+        for (let i = 0; i < 3; i++) {
+          monitor.denial('csrf_origin');
+          monitor.denial('session_unknown');
+        }
+      };
+
+      await everyMinute(24 * 60, fail);
+      const firstDay = alerts().length;
+      await everyMinute(24 * 60, fail);
+      const secondDay = alerts().length - firstDay;
+
+      // 3 series alerts + one combined mail per window of 15, 30, 60, 120, 240, 360 and 360 min.
+      expect(firstDay).toBe(10);
+      expect(secondDay).toBe(4);
+      for (const alert of alerts()) {
+        for (const part of [alert.subject, alert.text]) {
+          expect(part).not.toContain('@');
+          expect(part).not.toMatch(UUID);
+        }
+      }
     });
   });
 });

@@ -10,6 +10,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { type EnvConfig, envFromConfig } from '../../config/env.js';
 import { failureCodeOf } from '../../shared/database/failure-code.js';
+import { doublingBackoff } from '../../shared/rate-limit/backoff.js';
 import { User } from '../../users/entities/user.entity.js';
 import {
   Mail,
@@ -44,11 +45,10 @@ export const SUMMARY_RETRY_MAX_MS = 6 * 60 * 60 * 1000;
 
 // The delay before the next attempt at a summary that has failed `failedAttempts` times (≥ 1).
 export function summaryRetryDelay(failedAttempts: number): number {
-  const doublings = Math.max(0, failedAttempts - 1);
-  return Math.min(
-    SUMMARY_RETRY_FIRST_MS * 2 ** doublings,
-    SUMMARY_RETRY_MAX_MS,
-  );
+  return doublingBackoff(failedAttempts - 1, {
+    firstMs: SUMMARY_RETRY_FIRST_MS,
+    maxMs: SUMMARY_RETRY_MAX_MS,
+  });
 }
 
 // The error_message of the FAILED row of a mail whose recipient could not be checked.

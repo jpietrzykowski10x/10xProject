@@ -70,6 +70,19 @@ export class ThresholdWindow {
     return { alert: true, count, skipped };
   }
 
+  // Sets the end of the key's cooldown to `until` (longer or shorter than the one hit() opened):
+  // the caller's back-off, or a new quiet time while the events keep coming. Its events until then
+  // count as skipped; the window starts again afterwards. An unknown key is started quiet.
+  quietUntil(key: string, until: number): void {
+    const state = this.keys.get(key);
+    if (state === undefined) {
+      this.keys.set(key, { hits: [], cooldownUntil: until, skipped: 0 });
+      return;
+    }
+    state.hits = [];
+    state.cooldownUntil = until;
+  }
+
   // The events skipped in a cooldown that has ended, reset to 0; 0 while the cooldown lasts.
   drain(key: string, now: number): number {
     const state = this.keys.get(key);

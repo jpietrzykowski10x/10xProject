@@ -6,7 +6,7 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import { DEPLOYED_VERSION } from '../deploy/deploy-info.js';
-import { FixedWindowLimiter } from '../rate-limit/fixed-window-limiter.js';
+import { type BackoffOptions, doublingBackoff } from '../rate-limit/backoff.js';
 import { ThresholdWindow } from '../rate-limit/threshold-window.js';
 import {
   OPERATOR_ALERTS,
@@ -15,18 +15,24 @@ import {
 } from './operator-alerts.js';
 
 const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 
 // 5xx answers of one route (method and template) within the window that alert the operator.
 export const SERVER_ERROR_ALERT_THRESHOLD = 5;
 // Denials of one code within the window that alert the operator.
 export const DENIAL_ALERT_THRESHOLD = 20;
 export const REQUEST_ALERT_WINDOW_MS = 10 * MINUTE;
-// Quiet time of one key after its alert; when it ends, a summary names what it skipped.
+// The first quiet time of one key after its series; when it ends, a summary names what it skipped.
+// While the key keeps failing, each next quiet time is twice as long, at most
+// REQUEST_ALERT_MAX_QUIET_MS (15, 30, 60, 120, 240, 360 min: the numbers of the mail-failure
+// summary in MailService).
 export const REQUEST_ALERT_COOLDOWN_MS = 15 * MINUTE;
-// Series alerts (5xx routes and denial codes together) with a mail of their own per
-// REQUEST_ALERT_COOLDOWN_MS. A database outage fails every route at once: the series past this
-// budget are folded into one combined mail at the end of the budget window, so the alert mailbox
-// does not hit its sending limit and bury the other mails.
+export const REQUEST_ALERT_MAX_QUIET_MS = 6 * HOUR;
+// Series alerts (5xx routes and denial codes together) with a mail of their own per budget window
+// (REQUEST_ALERT_COOLDOWN_MS at first). A database outage fails every route at once: the series
+// past this budget are folded into one combined mail at the end of the budget window, so the alert
+// mailbox does not hit its sending limit and bury the other mails. A window that reported something
+// makes the next one twice as long, at most REQUEST_ALERT_MAX_QUIET_MS.
 export const REQUEST_ALERT_BUDGET = 3;
 
 // Denial code prefixes whose series says something about the system, not a user's mistake: broken
@@ -45,8 +51,15 @@ const KIND_LABEL: Readonly<Record<FailureKind, string>> = {
   denial: 'odmowa',
 };
 
-// The one key of the global budget.
-const BUDGET_KEY = 'series';
+const THRESHOLD: Readonly<Record<FailureKind, number>> = {
+  server_error: SERVER_ERROR_ALERT_THRESHOLD,
+  denial: DENIAL_ALERT_THRESHOLD,
+};
+
+const BACKOFF: BackoffOptions = {
+  firstMs: REQUEST_ALERT_COOLDOWN_MS,
+  maxMs: REQUEST_ALERT_MAX_QUIET_MS,
+};
 
 interface FoldedSeries {
   kind: FailureKind;
@@ -54,13 +67,61 @@ interface FoldedSeries {
   count: number;
 }
 
+// What a key skipped in quiet times that have ended, for the combined mail.
+interface LaterReport {
+  kind: FailureKind;
+  key: string;
+  count: number;
+  // Total length of the quiet times reported here.
+  quietMs: number;
+  // The next quiet time when the key still fails; undefined when it has calmed down.
+  nextQuietMs: number | undefined;
+}
+
+interface KeyQuiet {
+  // 0 for the first quiet time of a streak, +1 for every next one (the back-off step).
+  step: number;
+  quietMs: number;
+  quietUntil: number;
+  // Whether the series that opened the streak got a mail of its own (else it was folded).
+  ownAlert: boolean;
+}
+
+interface BudgetWindow {
+  start: number;
+  endsAt: number;
+  step: number;
+  used: number;
+  closed: boolean;
+  // Set when closed: whether its combined mail reported anything.
+  reported: boolean;
+}
+
 // Turns a series of 5xx answers on one route, or of one alerted denial code, into one mail to
 // the operator. The alert goes in the background (a request never waits for SMTP); alertsSent()
-// awaits the ones on the way, also at shutdown. When the quiet time after an alert ends and
-// something was skipped, a summary follows. At most REQUEST_ALERT_BUDGET series get a mail of their
-// own per REQUEST_ALERT_COOLDOWN_MS; the rest go into one combined mail when that window ends. The
-// mail names the kind, the key (route template or code), the counts and the deployed version only:
-// never a user, a request id or an address. The monitor itself logs no warn/error line; in DEV
+// awaits the ones on the way, also at shutdown. At most REQUEST_ALERT_BUDGET series get a mail of
+// their own per budget window; the rest go into one combined mail when that window ends.
+//
+// Back-off, so a long-lasting problem cannot flood the alert mailbox and the `mail` table (each mail
+// is a row and an SMTP login; MyDevil bans an IP after failed logins):
+// - After a series the key is quiet (its events only counted). When the quiet time ends with fewer
+//   than a series' worth skipped (the threshold of its kind), the problem has calmed down: one
+//   summary names the count (its own mail when the series had one, else in the combined mail).
+//   With a series' worth or more the key still fails: it is quiet again at once, twice as long
+//   (15, 30, 60, 120, 240, 360 min), and its count goes into the combined mail, never a mail of its
+//   own; a key that keeps failing is mailed only through the combined mail.
+// - Reset of a key: a series that comes at least as long after the end of the key's quiet time as
+//   that quiet time lasted (never less than 15 min, so more than a whole window without a series)
+//   starts again at 15 min. A key that produces a series sooner keeps doubling.
+// - The budget window (and so the combined mail) is twice as long as the one before when that one
+//   reported something and the new one starts within the length of the old one; otherwise, and
+//   after a window that reported nothing, it is 15 min again.
+// Worst case during a day-long outage of every route: 3 series alerts plus one combined mail per
+// window (15, 30, 60, 120, 240, 360, 360 min…) ≈ 10 mails on the first day and 4 per day after
+// (the spec simulates 24 h of failures on 5 routes and 2 codes).
+//
+// The mail names the kind, the key (route template or code), the counts and the deployed version
+// only: never a user, a request id or an address. The monitor itself logs no warn/error line; in DEV
 // without NOTIFICATION_ADMINISTRATOR_MAIL the channel (MailService.notifyOperator) logs one warn
 // line with the subject instead of sending, and the subject holds route templates and codes only.
 @Injectable()
@@ -80,14 +141,15 @@ export class RequestFailureMonitor
       cooldownMs: REQUEST_ALERT_COOLDOWN_MS,
     }),
   };
-  private readonly budget = new FixedWindowLimiter({
-    limit: REQUEST_ALERT_BUDGET,
-    windowMs: REQUEST_ALERT_COOLDOWN_MS,
-  });
+  // Back-off state by kind and key; a closed set of keys (route templates and alerted codes).
+  private readonly quiet = new Map<string, KeyQuiet>();
+  private budget: BudgetWindow | undefined;
   // Series past the budget, by kind and key, until the combined mail reports them.
   private readonly folded = new Map<string, FoldedSeries>();
+  // Counts of quiet times that have ended, by kind and key, until the combined mail reports them.
+  private readonly later = new Map<string, LaterReport>();
   private combinedTimer: NodeJS.Timeout | undefined;
-  private readonly summaryTimers = new Set<NodeJS.Timeout>();
+  private readonly quietTimers = new Set<NodeJS.Timeout>();
   private readonly pendingAlerts = new Set<Promise<unknown>>();
 
   constructor(
@@ -121,10 +183,10 @@ export class RequestFailureMonitor
   }
 
   onApplicationShutdown(): void {
-    for (const timer of this.summaryTimers) {
+    for (const timer of this.quietTimers) {
       clearTimeout(timer);
     }
-    this.summaryTimers.clear();
+    this.quietTimers.clear();
     if (this.combinedTimer !== undefined) {
       clearTimeout(this.combinedTimer);
       this.combinedTimer = undefined;
@@ -139,20 +201,23 @@ export class RequestFailureMonitor
       if (!decision.alert) {
         return;
       }
-      const budget = this.budget.take(BUDGET_KEY, now);
-      if (!budget.allowed) {
-        this.fold(
-          kind,
-          key,
-          decision.count + decision.skipped,
-          budget.windowEndsAt,
+      const allowed = this.takeBudget(now);
+      const quietUntil = this.startQuiet(kind, key, now, allowed);
+      if (allowed) {
+        this.send(
+          seriesAlert(
+            kind,
+            key,
+            decision.count,
+            decision.skipped,
+            this.version,
+          ),
         );
-        return;
+      } else {
+        // Its key stays quiet as after an alert; what comes meanwhile goes into a combined mail.
+        this.fold(kind, key, decision.count + decision.skipped, now);
       }
-      this.send(
-        seriesAlert(kind, key, decision.count, decision.skipped, this.version),
-      );
-      this.scheduleSummary(kind, key, now + REQUEST_ALERT_COOLDOWN_MS);
+      this.scheduleQuietEnd(kind, key, quietUntil);
     } catch (error) {
       this.logger.log(
         `Counting a request failure for the operator alert failed: ${error instanceof Error ? error.name : 'unknown'}`,
@@ -160,14 +225,124 @@ export class RequestFailureMonitor
     }
   }
 
-  // A series past the budget: counted for the combined mail at the end of the budget window. Its
-  // key stays quiet as after an alert; what comes during that time is reported with its next alert.
+  // Opens the next quiet time of the key and returns its end. The back-off step grows while the
+  // key produces series sooner than its last quiet time lasted after it ended; otherwise it starts
+  // again at 15 min.
+  private startQuiet(
+    kind: FailureKind,
+    key: string,
+    now: number,
+    ownAlert: boolean,
+  ): number {
+    const id = `${kind} ${key}`;
+    const previous = this.quiet.get(id);
+    const step =
+      previous !== undefined && now - previous.quietUntil < previous.quietMs
+        ? previous.step + 1
+        : 0;
+    const quietMs = doublingBackoff(step, BACKOFF);
+    const quietUntil = now + quietMs;
+    this.quiet.set(id, { step, quietMs, quietUntil, ownAlert });
+    this.windows[kind].quietUntil(key, quietUntil);
+    return quietUntil;
+  }
+
+  private scheduleQuietEnd(
+    kind: FailureKind,
+    key: string,
+    quietUntil: number,
+  ): void {
+    const timer = setTimeout(
+      () => {
+        this.quietTimers.delete(timer);
+        try {
+          this.endQuiet(kind, key, quietUntil);
+        } catch (error) {
+          this.logger.log(
+            `Reporting the end of a quiet time for the operator alert failed: ${error instanceof Error ? error.name : 'unknown'}`,
+          );
+        }
+      },
+      Math.max(0, quietUntil - Date.now()),
+    );
+    timer.unref();
+    this.quietTimers.add(timer);
+  }
+
+  private endQuiet(kind: FailureKind, key: string, quietUntil: number): void {
+    const state = this.quiet.get(`${kind} ${key}`);
+    // A newer quiet time of the key has its own timer.
+    if (state === undefined || state.quietUntil !== quietUntil) {
+      return;
+    }
+    // A timer can fire a moment before the wall clock reaches the end of the quiet time.
+    const now = Math.max(Date.now(), quietUntil);
+    const skipped = this.windows[kind].drain(key, now);
+    if (skipped === 0) {
+      return;
+    }
+    if (skipped >= THRESHOLD[kind]) {
+      // Still failing: quiet again at once, twice as long; reported in the combined mail.
+      const next = this.startQuiet(kind, key, now, false);
+      this.addLater(kind, key, skipped, state.quietMs, next - now, now);
+      this.scheduleQuietEnd(kind, key, next);
+      return;
+    }
+    if (state.ownAlert) {
+      this.send(summaryAlert(kind, key, skipped, state.quietMs, this.version));
+      return;
+    }
+    this.addLater(kind, key, skipped, state.quietMs, undefined, now);
+  }
+
+  // The budget window open at `now`, a new one when the last has ended (its combined mail, if
+  // due and not sent yet, goes first).
+  private currentBudget(now: number): BudgetWindow {
+    const current = this.budget;
+    if (current !== undefined && !current.closed && now < current.endsAt) {
+      return current;
+    }
+    if (current !== undefined && !current.closed) {
+      this.closeBudget();
+    }
+    const lengthOf = (window: BudgetWindow): number =>
+      window.endsAt - window.start;
+    const step =
+      current !== undefined &&
+      current.reported &&
+      now - current.endsAt < lengthOf(current)
+        ? current.step + 1
+        : 0;
+    const window: BudgetWindow = {
+      start: now,
+      endsAt: now + doublingBackoff(step, BACKOFF),
+      step,
+      used: 0,
+      closed: false,
+      reported: false,
+    };
+    this.budget = window;
+    return window;
+  }
+
+  private takeBudget(now: number): boolean {
+    const window = this.currentBudget(now);
+    if (window.used >= REQUEST_ALERT_BUDGET) {
+      return false;
+    }
+    window.used += 1;
+    return true;
+  }
+
+  // A series past the budget: counted for the combined mail at the end of the budget window.
   private fold(
     kind: FailureKind,
     key: string,
     count: number,
-    budgetEndsAt: number,
+    now: number,
   ): void {
+    // First, so a window that has ended sends its mail before this joins the next one.
+    this.currentBudget(now);
     const id = `${kind} ${key}`;
     const folded = this.folded.get(id);
     if (folded === undefined) {
@@ -175,44 +350,79 @@ export class RequestFailureMonitor
     } else {
       folded.count += count;
     }
+    this.scheduleCombined(now);
+  }
+
+  private addLater(
+    kind: FailureKind,
+    key: string,
+    count: number,
+    quietMs: number,
+    nextQuietMs: number | undefined,
+    now: number,
+  ): void {
+    this.currentBudget(now);
+    const id = `${kind} ${key}`;
+    const report = this.later.get(id);
+    if (report === undefined) {
+      this.later.set(id, { kind, key, count, quietMs, nextQuietMs });
+    } else {
+      report.count += count;
+      report.quietMs += quietMs;
+      report.nextQuietMs = nextQuietMs;
+    }
+    this.scheduleCombined(now);
+  }
+
+  // The combined mail goes at the end of the budget window open at `now`.
+  private scheduleCombined(now: number): void {
+    const window = this.currentBudget(now);
     if (this.combinedTimer !== undefined) {
       return;
     }
     const timer = setTimeout(
       () => {
         this.combinedTimer = undefined;
-        // Resets the limiter's count of refused series; the keys themselves are in `folded`.
-        this.budget.drain(BUDGET_KEY, Math.max(Date.now(), budgetEndsAt));
-        const series = [...this.folded.values()];
-        this.folded.clear();
-        if (series.length > 0) {
-          this.send(combinedAlert(series, this.version));
+        try {
+          this.closeBudget();
+        } catch (error) {
+          this.logger.log(
+            `Sending the combined operator alert failed: ${error instanceof Error ? error.name : 'unknown'}`,
+          );
         }
       },
-      Math.max(0, budgetEndsAt - Date.now()),
+      Math.max(0, window.endsAt - Date.now()),
     );
     timer.unref();
     this.combinedTimer = timer;
   }
 
-  private scheduleSummary(
-    kind: FailureKind,
-    key: string,
-    cooldownEndsAt: number,
-  ): void {
-    const timer = setTimeout(() => {
-      this.summaryTimers.delete(timer);
-      // A timer can fire a moment before the wall clock reaches the end of the quiet time.
-      const skipped = this.windows[kind].drain(
-        key,
-        Math.max(Date.now(), cooldownEndsAt),
+  // Ends the budget window and sends its combined mail when it has something to report.
+  private closeBudget(): void {
+    const window = this.budget;
+    if (window === undefined || window.closed) {
+      return;
+    }
+    window.closed = true;
+    if (this.combinedTimer !== undefined) {
+      clearTimeout(this.combinedTimer);
+      this.combinedTimer = undefined;
+    }
+    const folded = [...this.folded.values()];
+    const later = [...this.later.values()];
+    this.folded.clear();
+    this.later.clear();
+    window.reported = folded.length + later.length > 0;
+    if (window.reported) {
+      this.send(
+        combinedAlert(
+          folded,
+          later,
+          window.endsAt - window.start,
+          this.version,
+        ),
       );
-      if (skipped > 0) {
-        this.send(summaryAlert(kind, key, skipped, this.version));
-      }
-    }, cooldownEndsAt - Date.now());
-    timer.unref();
-    this.summaryTimers.add(timer);
+    }
   }
 
   private send(alert: OperatorAlert): void {
@@ -253,13 +463,13 @@ function summaryAlert(
   kind: FailureKind,
   key: string,
   skipped: number,
+  quietMs: number,
   version: string,
 ): OperatorAlert {
-  const minutes = REQUEST_ALERT_COOLDOWN_MS / MINUTE;
   return {
     subject: `SubTracker: podsumowanie po alarmie (${key})`,
     text: [
-      `W ciągu ${minutes} min po alarmie: jeszcze ${skipped}.`,
+      `W ciągu ${quietMs / MINUTE} min po alarmie: jeszcze ${skipped}.`,
       `rodzaj: ${KIND_LABEL[kind]}`,
       `klucz: ${key}`,
       `wersja: ${version}`,
@@ -268,19 +478,44 @@ function summaryAlert(
   };
 }
 
-// One mail for the series past the budget: kind, key and count of each, nothing else.
+// One mail for the series past the budget and the keys reported after their quiet time: kind, key,
+// counts and minutes of each, nothing else.
 function combinedAlert(
-  series: readonly FoldedSeries[],
+  folded: readonly FoldedSeries[],
+  later: readonly LaterReport[],
+  windowMs: number,
   version: string,
 ): OperatorAlert {
-  const minutes = REQUEST_ALERT_COOLDOWN_MS / MINUTE;
-  return {
-    subject: `SubTracker: wiele serii naraz (${series.length} bez osobnego alarmu)`,
-    text: [
-      `Limit ${REQUEST_ALERT_BUDGET} alarmów serii na ${minutes} min został wyczerpany; te serie nie dostały osobnego maila:`,
-      ...series.map(
+  const subject =
+    folded.length > 0
+      ? `SubTracker: wiele serii naraz (${folded.length} bez osobnego alarmu)`
+      : `SubTracker: serie trwają (${later.length})`;
+  const lines: string[] = [];
+  if (folded.length > 0) {
+    lines.push(
+      `Limit ${REQUEST_ALERT_BUDGET} alarmów serii na ${windowMs / MINUTE} min został wyczerpany; te serie nie dostały osobnego maila:`,
+      ...folded.map(
         ({ kind, key, count }) => `- ${KIND_LABEL[kind]} ${key}: ${count}`,
       ),
+    );
+  }
+  if (later.length > 0) {
+    lines.push(
+      `Po przerwie w alarmach (każda kolejna dwa razy dłuższa, najwyżej ${REQUEST_ALERT_MAX_QUIET_MS / HOUR} h):`,
+      ...later.map(
+        ({ kind, key, count, quietMs, nextQuietMs }) =>
+          `- ${KIND_LABEL[kind]} ${key}: jeszcze ${count} w ciągu ${quietMs / MINUTE} min, ${
+            nextQuietMs === undefined
+              ? 'ustało'
+              : `trwa, następna przerwa ${nextQuietMs / MINUTE} min`
+          }`,
+      ),
+    );
+  }
+  return {
+    subject,
+    text: [
+      ...lines,
       `wersja: ${version}`,
       'Szczegóły w logu API (linie ExceptionsHandler i Denials).',
     ].join('\n'),

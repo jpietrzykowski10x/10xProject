@@ -92,6 +92,36 @@ describe('ThresholdWindow', () => {
     });
   });
 
+  it('lets the caller set the end of the cooldown', () => {
+    const window = subject();
+    for (let i = 0; i < 4; i++) {
+      window.hit('a', START);
+    }
+
+    window.quietUntil('a', START + 30 * MINUTE);
+
+    expect(window.drain('a', START + 15 * MINUTE)).toBe(0);
+    for (let i = 0; i < 3; i++) {
+      expect(window.hit('a', START + 29 * MINUTE)).toEqual({ alert: false });
+    }
+    expect(window.drain('a', START + 30 * MINUTE)).toBe(4);
+    window.hit('a', START + 30 * MINUTE);
+    window.hit('a', START + 30 * MINUTE);
+    expect(window.hit('a', START + 30 * MINUTE)).toEqual({
+      alert: true,
+      count: 3,
+      skipped: 0,
+    });
+  });
+
+  it('starts an unknown key quiet', () => {
+    const window = subject();
+    window.quietUntil('a', START + MINUTE);
+
+    expect(window.hit('a', START)).toEqual({ alert: false });
+    expect(window.drain('a', START + MINUTE)).toBe(1);
+  });
+
   it('drains nothing for an unknown key', () => {
     expect(subject().drain('a', START)).toBe(0);
   });
