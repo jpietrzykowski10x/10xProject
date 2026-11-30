@@ -1,0 +1,182 @@
+{
+  "id": "M-2",
+  "name": "Widoczna produkcja i porządek w kategoriach",
+  "slug": "observable-production-and-categories",
+  "closed": "2026-11-30",
+  "summary": "Operator dowiaduje się o awarii API, jobów i wysyłki maili z alarmu (watchdog z restartami i heartbeatem, potwierdzony alarm jobów, alarm ze ścieżki żądania z limitem), logi obu procesów mają wspólny format, wersję, id żądania i przyczyny odmów; użytkownik zmienia nazwę i usuwa własne kategorie oraz sortuje i filtruje listę (8/8 pozycji, 9/9 FR; powtórny audyt 2026-11-25 zamknął P1, J1, J2, L1; poprawki audytu w `observability-audit-fixes`).",
+  "commit": "702aafb",
+  "mustHave": [
+    "FR-019",
+    "FR-020",
+    "FR-021",
+    "FR-022",
+    "FR-023",
+    "FR-024",
+    "FR-025",
+    "FR-009",
+    "FR-010"
+  ],
+  "northStar": "S-11",
+  "streams": [
+    {
+      "name": "A",
+      "theme": "Alarmy i zadania",
+      "ids": [
+        "S-11",
+        "S-12",
+        "S-16"
+      ],
+      "chain": "S-11 → S-12, S-16"
+    },
+    {
+      "name": "B",
+      "theme": "Logi i diagnostyka",
+      "ids": [
+        "S-13",
+        "S-14",
+        "S-15"
+      ],
+      "chain": "S-13 → S-14 → S-15"
+    },
+    {
+      "name": "C",
+      "theme": "Własne kategorie",
+      "ids": [
+        "S-17"
+      ],
+      "chain": "S-17"
+    },
+    {
+      "name": "D",
+      "theme": "Lista subskrypcji",
+      "ids": [
+        "S-18"
+      ],
+      "chain": "S-18"
+    }
+  ],
+  "items": [
+    {
+      "id": "S-11",
+      "title": "Alarm o padnięciu API i zadań cyklicznych",
+      "kind": "slice",
+      "outcome": "operator dostaje mail, gdy API przestaje odpowiadać albo pada w pętli restartów (sprawdzenie spoza procesu API), oraz gdy zadanie cykliczne zakończy się błędem albo nie zakończy się w ciągu 26 godzin; każdy przebieg zadania zostawia trwały ślad.",
+      "changeId": "operator-liveness-alerts",
+      "refs": [
+        "FR-019"
+      ],
+      "prereqs": [],
+      "status": "done",
+      "archived": "2026-11-23",
+      "stream": "A"
+    },
+    {
+      "id": "S-12",
+      "title": "Niezależny kanał alarmów",
+      "kind": "slice",
+      "outcome": "alarm do operatora dochodzi także wtedy, gdy nie działa wysyłka maili do użytkowników: na produkcji wymagany jest osobny kanał alarmowy, blokada powtórzeń zaczyna działać dopiero po przyjęciu alarmu, a odrzucenie adresata przez serwer pocztowy jest odróżnione od literówki.",
+      "changeId": "independent-alert-channel",
+      "refs": [
+        "FR-020"
+      ],
+      "prereqs": [
+        "S-11"
+      ],
+      "status": "done",
+      "archived": "2026-11-24",
+      "stream": "A"
+    },
+    {
+      "id": "S-13",
+      "title": "Kontekst żądania i przyczyny odmów w logu API",
+      "kind": "slice",
+      "outcome": "każdy błąd serwera w logu API ma metodę, szablon trasy, id użytkownika i id żądania; wybrane odmowy 4xx (weryfikacja linku, sesja, CSRF/Origin, ranga administratora, walidacja) zostawiają linię z kodem przyczyny i nazwami pól, bez wartości i danych osobowych, z limitem.",
+      "changeId": "request-context-and-denial-reasons",
+      "refs": [
+        "FR-021"
+      ],
+      "prereqs": [],
+      "status": "done",
+      "archived": "2026-11-23",
+      "stream": "B"
+    },
+    {
+      "id": "S-14",
+      "title": "Format logu, wersja i access log",
+      "kind": "slice",
+      "outcome": "logi obu procesów mają jednolity format bez kodów kolorów, ze znacznikiem czasu ISO ze strefą; linia startowa i `/health` podają wdrożoną wersję; każde żądanie zostawia jedną linię access logu (metoda, trasa, status, czas).",
+      "changeId": "log-format-version-and-access-log",
+      "refs": [
+        "FR-022"
+      ],
+      "prereqs": [
+        "S-13"
+      ],
+      "status": "done",
+      "archived": "2026-11-25",
+      "stream": "B"
+    },
+    {
+      "id": "S-15",
+      "title": "Błędy przeglądarki i SSR nie znikają",
+      "kind": "slice",
+      "outcome": "strony i formularze nie zamieniają nieznanego błędu w ogólny komunikat bez zapisu przyczyny, błąd nawigacji przy renderowaniu na serwerze nie wygląda jak 404, a nieaktualny plik aplikacji po wdrożeniu przeładowuje stronę.",
+      "changeId": "client-and-ssr-error-visibility",
+      "refs": [
+        "FR-023"
+      ],
+      "prereqs": [
+        "S-14"
+      ],
+      "status": "done",
+      "archived": "2026-11-25",
+      "stream": "B"
+    },
+    {
+      "id": "S-16",
+      "title": "Przyczyny porażek i ślad audytowy",
+      "kind": "slice",
+      "outcome": "zadania cykliczne i wysyłka maili rozróżniają przyczyny porażki (brak konta, konto zablokowane, błąd bazy, błąd SMTP), a usunięcie konta, odmowy akcji administratora i jego wyszukiwania zostawiają ślad audytowy.",
+      "changeId": "failure-causes-and-audit-trail",
+      "refs": [
+        "FR-024"
+      ],
+      "prereqs": [
+        "S-11"
+      ],
+      "status": "done",
+      "archived": "2026-11-24",
+      "stream": "A"
+    },
+    {
+      "id": "S-17",
+      "title": "Zmiana nazwy i usuwanie własnych kategorii",
+      "kind": "slice",
+      "outcome": "użytkownik zmienia nazwę własnej kategorii albo usuwa ją, jeśli nie ma w niej subskrypcji; przy niepustej widzi komunikat, że najpierw musi przenieść albo usunąć jej subskrypcje. Kategorie predefiniowane się nie zmieniają, a próg duplikatów i limit budżetu usuwanej kategorii nie zostają osierocone.",
+      "changeId": "own-category-rename-and-delete",
+      "refs": [
+        "FR-025",
+        "FR-009",
+        "FR-010"
+      ],
+      "prereqs": [],
+      "status": "done",
+      "archived": "2026-11-25",
+      "stream": "C"
+    },
+    {
+      "id": "S-18",
+      "title": "Sortowanie i filtrowanie listy subskrypcji",
+      "kind": "slice",
+      "outcome": "użytkownik sortuje listę subskrypcji (np. po nazwie, kwocie, dacie rozliczenia) i filtruje ją (np. po kategorii, statusie).",
+      "changeId": "subscription-list-sort-filter",
+      "refs": [
+        "FR-016"
+      ],
+      "prereqs": [],
+      "status": "done",
+      "archived": "2026-11-25",
+      "stream": "D"
+    }
+  ]
+}
