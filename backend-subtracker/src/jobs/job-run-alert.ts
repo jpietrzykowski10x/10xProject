@@ -11,11 +11,14 @@ export interface JobRunAlertInput {
   counters: Record<string, number> | null;
   // Why a failed run failed: `<step>: <code>` (job_run.failure); null for a partial run.
   failure: string | null;
-  // A partial run lost part of its work, which is not retried.
+  // The run (partial or failed) lost part of its work, which is not retried.
   lost?: boolean;
 }
 
 const FAILED_SENTENCE = 'Przebieg zadania nie powiódł się.';
+// A failed run that lost work on the way; the partial sentences say it themselves.
+const FAILED_LOST_LINE =
+  'Część pracy przepadła i nie zostanie ponowiona; szczegóły w err.log.';
 const PARTIAL_RETRIED_SENTENCE =
   'Przebieg zadania zakończył się częściowo: część pracy się nie udała i zostanie ponowiona w kolejnym przebiegu.';
 const PARTIAL_LOST_SENTENCE =
@@ -48,6 +51,9 @@ export function jobRunAlert(input: JobRunAlertInput): MailContent {
     lines.push(`przyczyna: ${input.failure ?? 'nieznana'}`);
   }
   lines.push(`liczniki: ${counters}`);
+  if (input.outcome === 'failed' && input.lost === true) {
+    lines.push(FAILED_LOST_LINE);
+  }
   const sentence = sentenceOf(input);
   return {
     subject: `SubTracker: zadanie ${input.job} — ${input.outcome}`,

@@ -18,9 +18,12 @@ interface DeleteCriteria {
   startedAt: FindOperator<Date>;
 }
 
-interface FindOneOptions {
-  where: { job: string; trigger?: string };
-  order: { startedAt: 'ASC' | 'DESC' };
+// A row of the latestFinished queries.
+interface RanRunRow {
+  job: string;
+  finishedAt: Date | null;
+  outcome: string | null;
+  alertSent: boolean | null;
 }
 
 const NOW = new Date('2026-11-22T10:00:00.000Z');
@@ -39,8 +42,8 @@ function setup() {
     delete: vi.fn<(criteria: DeleteCriteria) => Promise<void>>(() =>
       Promise.resolve(),
     ),
-    findOne: vi.fn<(options: FindOneOptions) => Promise<JobRun | null>>(() =>
-      Promise.resolve(null),
+    query: vi.fn<(sql: string, parameters: unknown[]) => Promise<RanRunRow[]>>(
+      () => Promise.resolve([]),
     ),
   };
   // true = the mail server accepted the alert.
@@ -242,6 +245,37 @@ describe('JobRunService', () => {
       const mail = notifyOperator.mock.calls[0][0];
       expect(mail.text).toContain('część pracy przepadła, szczegóły w err.log');
       expect(mail.text).not.toContain('ponowiona');
+    });
+
+    it('tells the operator that part of the work of a failed run was lost', async () => {
+      const { service, notifyOperator } = setup();
+
+      await service.track('trial-reminder', 'cron', () =>
+        Promise.resolve({
+          counters: { usersFailed: 2, remindersLost: 1 },
+          failed: 'send: all_failed',
+          lost: true,
+        }),
+      );
+
+      const mail = notifyOperator.mock.calls[0][0];
+      expect(mail.subject).toBe('SubTracker: zadanie trial-reminder — failed');
+      expect(mail.text).toContain(
+        'Część pracy przepadła i nie zostanie ponowiona; szczegóły w err.log.',
+      );
+    });
+
+    it('says nothing about lost work of a failed run that lost none', async () => {
+      const { service, notifyOperator } = setup();
+
+      await service.track('trial-reminder', 'cron', () =>
+        Promise.resolve({
+          counters: { usersFailed: 2 },
+          failed: 'send: all_failed',
+        }),
+      );
+
+      expect(notifyOperator.mock.calls[0][0].text).not.toContain('przepadła');
     });
 
     it('records the step and the code of a failed step, never the message', async () => {
@@ -596,26 +630,25 @@ describe('JobRunService', () => {
   });
 
   describe('latestFinished', () => {
+    // Which of the three queries an SQL text is.
+    function queryKind(sql: string): 'latest' | 'cron' | 'first' {
+      if (sql.includes("trigger = 'cron'")) {
+        return 'cron';
+      }
+      return sql.includes('started_at ASC') ? 'first' : 'latest';
+    }
+
     it('maps each job to its latest run that ran, leaving out jobs without one', async () => {
       const { service, runs } = setup();
       const finishedAt = new Date('2026-11-22T00:05:01.000Z');
-      runs.findOne.mockImplementation(({ where }) =>
-        Promise.resolve(
-          where.job === 'subscription-lifecycle'
-            ? ({
-                id: 'run-1',
-                job: 'subscription-lifecycle',
-                trigger: 'cron',
-                startedAt: finishedAt,
-                finishedAt,
-                outcome: 'failed',
-                counters: null,
-                failure: 'trial_to_active: 57014',
-                alertSent: false,
-              } satisfies JobRun)
-            : null,
-        ),
-      );
+      runs.query.mockResolvedValue([
+        {
+          job: 'subscription-lifecycle',
+          finishedAt,
+          outcome: 'failed',
+          alertSent: false,
+        },
+      ]);
 
       const latest = await service.latestFinished();
 
@@ -626,45 +659,41 @@ describe('JobRunService', () => {
             finishedAt,
             outcome: 'failed',
             alertSent: false,
-            // The mock answers every query of the job with the same row.
+            // The mock answers every query with the same row.
             lastCronFinishedAt: finishedAt,
             firstFinishedAt: finishedAt,
           },
         ],
       ]);
-      // One query per job (4), and two more for the job that has a run.
-      expect(runs.findOne).toHaveBeenCalledTimes(6);
+    });
+
+    it('asks three queries in all, whatever the number of jobs', async () => {
+      const { service, runs } = setup();
+
+      await service.latestFinished();
+
+      expect(runs.query).toHaveBeenCalledTimes(3);
+      expect(
+        runs.query.mock.calls.map(([sql]) => queryKind(sql)).sort(),
+      ).toEqual(['cron', 'first', 'latest']);
     });
 
     it('adds when the latest cron run and the earliest run of the job ended', async () => {
       const { service, runs } = setup();
-      const row = (trigger: 'startup' | 'cron', finishedAt: Date): JobRun => ({
-        id: `run-${trigger}-${finishedAt.toISOString()}`,
-        job: 'auth-cleanup',
-        trigger,
-        startedAt: finishedAt,
-        finishedAt,
-        outcome: 'success',
-        counters: {},
-        failure: null,
-        alertSent: null,
-      });
       const latestAt = new Date('2026-11-22T09:00:00.000Z');
       const cronAt = new Date('2026-11-20T23:05:00.000Z');
       const firstAt = new Date('2026-09-01T23:05:00.000Z');
-      runs.findOne.mockImplementation(({ where, order }) => {
-        if (where.job !== 'auth-cleanup') {
-          return Promise.resolve(null);
-        }
-        if (where.trigger === 'cron') {
-          return Promise.resolve(row('cron', cronAt));
-        }
-        return Promise.resolve(
-          order.startedAt === 'ASC'
-            ? row('cron', firstAt)
-            : row('startup', latestAt),
-        );
-      });
+      const at = { latest: latestAt, cron: cronAt, first: firstAt };
+      runs.query.mockImplementation((sql) =>
+        Promise.resolve([
+          {
+            job: 'auth-cleanup',
+            finishedAt: at[queryKind(sql)],
+            outcome: 'success',
+            alertSent: null,
+          },
+        ]),
+      );
 
       const latest = await service.latestFinished();
 
@@ -675,36 +704,60 @@ describe('JobRunService', () => {
         lastCronFinishedAt: cronAt,
         firstFinishedAt: firstAt,
       });
-      const cronQuery = runs.findOne.mock.calls.find(
-        ([options]) => options.where.trigger === 'cron',
-      )?.[0] as unknown as {
-        where: { outcome: FindOperator<string[]> };
-        order: { startedAt: string };
-      };
-      expect(cronQuery.where.outcome.value).toEqual([
-        'success',
-        'partial',
-        'failed',
-      ]);
-      expect(cronQuery.order).toEqual({ startedAt: 'DESC' });
     });
 
-    it('asks for runs that ran (not skipped), newest first', async () => {
+    it('leaves the cron and earliest times null when those queries find no row', async () => {
+      const { service, runs } = setup();
+      const latestAt = new Date('2026-11-22T09:00:00.000Z');
+      runs.query.mockImplementation((sql) =>
+        Promise.resolve(
+          queryKind(sql) === 'latest'
+            ? [
+                {
+                  job: 'trial-reminder',
+                  finishedAt: latestAt,
+                  outcome: 'partial',
+                  alertSent: true,
+                },
+              ]
+            : [],
+        ),
+      );
+
+      const latest = await service.latestFinished();
+
+      expect(latest.get('trial-reminder')).toEqual({
+        finishedAt: latestAt,
+        outcome: 'partial',
+        alertSent: true,
+        lastCronFinishedAt: null,
+        firstFinishedAt: null,
+      });
+    });
+
+    it('picks one run per job among the runs that ran (not skipped), in (job, started_at) order', async () => {
       const { service, runs } = setup();
 
       await service.latestFinished();
 
-      const options = runs.findOne.mock.calls[0][0] as unknown as {
-        where: { outcome: FindOperator<string[]> };
-        order: { startedAt: string };
-      };
-      expect(options.where.outcome.type).toBe('in');
-      expect(options.where.outcome.value).toEqual([
-        'success',
-        'partial',
-        'failed',
-      ]);
-      expect(options.order).toEqual({ startedAt: 'DESC' });
+      for (const [sql, parameters] of runs.query.mock.calls) {
+        expect(sql).toContain('DISTINCT ON (job)');
+        expect(sql).toContain('WHERE job = ANY($1) AND outcome = ANY($2)');
+        expect(sql).toMatch(/ORDER BY job, started_at (ASC|DESC)$/);
+        expect(parameters).toEqual([
+          [
+            'subscription-lifecycle',
+            'auth-cleanup',
+            'trial-reminder',
+            'watchdog-liveness',
+          ],
+          ['success', 'partial', 'failed'],
+        ]);
+      }
+      const latestSql = runs.query.mock.calls
+        .map(([sql]) => sql)
+        .find((sql) => queryKind(sql) === 'latest');
+      expect(latestSql).toMatch(/started_at DESC$/);
     });
   });
 });

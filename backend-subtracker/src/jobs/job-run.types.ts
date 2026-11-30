@@ -18,8 +18,8 @@ export type JobOutcome = 'success' | 'partial' | 'failed' | 'skipped';
 export type JobAlertOutcome = Extract<JobOutcome, 'partial' | 'failed'>;
 
 // What a job's run returns to JobRunService.track: the numbers of its service's result. lost: part
-// of the work of a partial run will not be retried (e.g. a reminder whose marker could not be
-// released), so the alert does not promise a retry. failed: the run did none of its work although
+// of the work of a partial or failed run will not be retried (e.g. a reminder whose marker could
+// not be released), so the alert does not promise a retry. failed: the run did none of its work although
 // it did not throw (e.g. every user's reminder failed), as `<step>: <code>` like job_run.failure;
 // it makes the run `failed` and keeps the counters.
 export interface JobRunReport {

@@ -64,6 +64,33 @@ describe('jobRunAlert', () => {
     expect(mail.html).not.toContain('ponowiona');
   });
 
+  it('adds a line about lost work to a failed run that lost some', () => {
+    const mail = jobRunAlert({
+      job: 'trial-reminder',
+      trigger: 'cron',
+      outcome: 'failed',
+      day: '2026-11-22',
+      counters: { usersFailed: 2, remindersLost: 1 },
+      failure: 'send: all_failed',
+      lost: true,
+    });
+
+    expect(mail.text.split('\n')).toEqual([
+      'Przebieg zadania nie powiódł się.',
+      'zadanie: trial-reminder',
+      'dzień: 2026-11-22',
+      'wyzwalacz: cron',
+      'wynik: failed',
+      'przyczyna: send: all_failed',
+      'liczniki: usersFailed=2, remindersLost=1',
+      'Część pracy przepadła i nie zostanie ponowiona; szczegóły w err.log.',
+      'Szczegóły w logu API.',
+    ]);
+    expect(mail.html).toContain(
+      'Część pracy przepadła i nie zostanie ponowiona; szczegóły w err.log.',
+    );
+  });
+
   it('escapes every value interpolated into the HTML', () => {
     const mail = jobRunAlert({
       job: 'auth-cleanup',

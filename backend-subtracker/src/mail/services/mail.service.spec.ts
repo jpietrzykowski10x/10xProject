@@ -398,7 +398,7 @@ describe('MailService', () => {
         );
       });
 
-      it('keeps the count of a failed summary for the next alert', async () => {
+      it('retries a failed summary after the retry delay with its count kept', async () => {
         const { service, alerts, lastAlert, setOperatorUp } = failingSetup();
 
         await fail(service);
@@ -410,13 +410,58 @@ describe('MailService', () => {
           'porażki od poprzedniego alarmu: 1',
         );
 
+        // No further failure of the type is needed for the count to be reported.
         setOperatorUp(true);
-        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_RETRY_MS);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_RETRY_MS - 1);
+        expect(alerts()).toBe(2);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(alerts()).toBe(3);
+        expect(lastAlert()?.subject).toBe(
+          'SubTracker: nieudane wysyłki maili (podsumowanie)',
+        );
+        expect(lastAlert()?.text).toContain(
+          'porażki od poprzedniego alarmu: 1',
+        );
+
+        // The accepted retry opens a new window: the next failure is only counted.
         await fail(service);
         expect(alerts()).toBe(3);
+      });
+
+      it('keeps retrying a failed summary and adds the failures that came meanwhile', async () => {
+        const { service, alerts, lastAlert, setOperatorUp } = failingSetup();
+
+        await fail(service);
+        await fail(service);
+        setOperatorUp(false);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        expect(alerts()).toBe(2);
+        await fail(service);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_RETRY_MS);
+        expect(alerts()).toBe(3);
+
+        setOperatorUp(true);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_RETRY_MS);
+        expect(alerts()).toBe(4);
         expect(lastAlert()?.text).toContain(
-          'pominięte od poprzedniego alarmu: 1',
+          'porażki od poprzedniego alarmu: 2',
         );
+      });
+
+      it('does not retry a failed summary after shutdown', async () => {
+        const { service, alerts, setOperatorUp } = failingSetup();
+
+        await fail(service);
+        await fail(service);
+        setOperatorUp(false);
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_INTERVAL_MS);
+        expect(alerts()).toBe(2);
+
+        service.onApplicationShutdown();
+        await vi.advanceTimersByTimeAsync(OPERATOR_ALERT_RETRY_MS * 3);
+
+        expect(alerts()).toBe(2);
+        expect(vi.getTimerCount()).toBe(0);
       });
 
       it('sends one alert for parallel failures and the other in the summary', async () => {
@@ -498,6 +543,34 @@ describe('MailService', () => {
 
         acceptSummary();
         await waiting;
+        expect(done).toBe(true);
+      });
+
+      it('waits for an alert on the way before the application shuts down', async () => {
+        const { service, send, alerts } = failingSetup();
+        let acceptAlert: () => void = () => undefined;
+        send.mockImplementationOnce(() =>
+          Promise.reject(new Error('smtp down')),
+        );
+        send.mockImplementationOnce(
+          () =>
+            new Promise<void>((resolve) => {
+              acceptAlert = resolve;
+            }),
+        );
+
+        const failing = fail(service);
+        await vi.waitFor(() => expect(alerts()).toBe(1));
+        let done = false;
+        const shuttingDown = service.beforeApplicationShutdown().then(() => {
+          done = true;
+        });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(done).toBe(false);
+
+        acceptAlert();
+        await failing;
+        await shuttingDown;
         expect(done).toBe(true);
       });
 

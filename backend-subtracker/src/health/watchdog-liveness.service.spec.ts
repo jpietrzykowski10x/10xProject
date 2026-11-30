@@ -2,7 +2,7 @@ import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConfigService } from '@nestjs/config';
-import type { EnvConfig } from '../config/env.js';
+import type { AppMode, EnvConfig } from '../config/env.js';
 import {
   WATCHDOG_HEARTBEAT_MAX_AGE_MIN,
   WatchdogLivenessService,
@@ -10,12 +10,15 @@ import {
 
 const NOW = new Date('2026-11-22T10:00:00.000Z');
 
-function serviceFor(file: string | undefined): WatchdogLivenessService {
+function serviceFor(
+  file: string | undefined,
+  mode: AppMode = 'DEV',
+): WatchdogLivenessService {
   return new WatchdogLivenessService(
-    new ConfigService({ WATCHDOG_HEARTBEAT_FILE: file }) as ConfigService<
-      EnvConfig,
-      true
-    >,
+    new ConfigService({
+      MODE: mode,
+      WATCHDOG_HEARTBEAT_FILE: file,
+    }) as ConfigService<EnvConfig, true>,
   );
 }
 
@@ -38,9 +41,25 @@ describe('WatchdogLivenessService', () => {
     await utimes(heartbeat, time, time);
   }
 
-  it('checks nothing without WATCHDOG_HEARTBEAT_FILE', async () => {
+  it('checks nothing without WATCHDOG_HEARTBEAT_FILE in DEV', async () => {
     await expect(serviceFor(undefined).check(NOW)).resolves.toEqual({
       counters: { checked: 0 },
+    });
+  });
+
+  // One forgotten line in shared/.env must not switch the check off unseen.
+  it('fails with not_configured without WATCHDOG_HEARTBEAT_FILE in PROD', async () => {
+    await expect(serviceFor(undefined, 'PROD').check(NOW)).resolves.toEqual({
+      counters: { checked: 0 },
+      failed: 'heartbeat: not_configured',
+    });
+  });
+
+  it('checks the heartbeat in PROD as in DEV', async () => {
+    await touchMinutesAgo(4);
+
+    await expect(serviceFor(heartbeat, 'PROD').check(NOW)).resolves.toEqual({
+      counters: { checked: 1, ageMinutes: 4 },
     });
   });
 

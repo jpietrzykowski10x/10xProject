@@ -802,15 +802,15 @@ Dokumenty opisują nowe zachowanie, a punkt 8 audytu zostaje zapisany w backlogu
 
 #### Automated
 
-- [x] 5.1 Testy jednostkowe i e2e API przechodzą
-- [x] 5.2 Lint i build API przechodzą
-- [x] 5.3 Testy frontu przechodzą
-- [x] 5.4 Build i e2e przeglądarki przechodzą
+- [x] 5.1 Testy jednostkowe i e2e API przechodzą — fb3a140
+- [x] 5.2 Lint i build API przechodzą — fb3a140
+- [x] 5.3 Testy frontu przechodzą — fb3a140
+- [x] 5.4 Build i e2e przeglądarki przechodzą — fb3a140
 
 #### Manual
 
-- [x] 5.5 Lokalnie podmienione ciasteczko daje linię session_unknown bez wartości ciasteczka
-- [x] 5.6 Lokalnie zablokowane ciasteczka dają nowy komunikat i raport VerifyLink
+- [x] 5.5 Lokalnie podmienione ciasteczko daje linię session_unknown bez wartości ciasteczka — fb3a140
+- [x] 5.6 Lokalnie zablokowane ciasteczka dają nowy komunikat i raport VerifyLink — fb3a140
 
 ### Phase 6: Domenowe odmowy z kodem
 

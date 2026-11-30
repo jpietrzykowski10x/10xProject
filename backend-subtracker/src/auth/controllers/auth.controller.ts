@@ -72,15 +72,21 @@ export class AuthController {
   @Public()
   @Get('session')
   @Header('Cache-Control', 'no-store')
-  async session(@Req() request: Request): Promise<{ user: AuthUser | null }> {
+  async session(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<{ user: AuthUser | null }> {
     const result = await this.sessions.check(request);
     if ('user' in result) {
       return { user: result.user };
     }
     // A cookie that was sent but refused is a signal (L-N2): a regression that signs everyone out
-    // leaves denial lines and, from 20 in 10 minutes, an operator alert. No cookie at all is the
-    // normal visit of a guest and leaves nothing. The answer stays `user: null` either way.
+    // leaves denial lines and, for session_unknown from 20 in 10 minutes, an operator alert. No
+    // cookie at all is the normal visit of a guest and leaves nothing. The refused cookie is
+    // cleared, so the same browser does not repeat the denial on every visit. The answer stays
+    // `user: null` either way.
     if (result.reason !== 'session_missing') {
+      this.sessions.clearCookie(response);
       this.denials.record(
         {
           code: result.reason,

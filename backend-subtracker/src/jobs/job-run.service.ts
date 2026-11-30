@@ -4,7 +4,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, LessThan, Repository } from 'typeorm';
+import { LessThan, Repository } from 'typeorm';
 import { MailService } from '../mail/services/mail.service.js';
 import { failureCodeOf } from '../shared/database/failure-code.js';
 import { APP_TIME_ZONE, calendarDayIn } from '../shared/date/calendar-day.js';
@@ -27,6 +27,29 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 // The outcomes of a run that actually ran (latestFinished leaves out `skipped`).
 const RAN_OUTCOMES: JobOutcome[] = ['success', 'partial', 'failed'];
+
+// A row of the latestFinished queries: one run per job.
+interface RanRunRow {
+  job: string;
+  finishedAt: Date | null;
+  outcome: JobOutcome | null;
+  alertSent: boolean | null;
+}
+
+// One run per job that ran ($1: the job names, $2: RAN_OUTCOMES), picked by DISTINCT ON over the
+// (job, started_at) order of IDX_job_run_job_started_at. `ORDER BY job` only groups the rows for
+// DISTINCT ON (equality, the result order is not used), so it needs no POLISH_COLLATION.
+function ranRunPerJobSql(cronOnly: boolean, order: 'ASC' | 'DESC'): string {
+  return [
+    'SELECT DISTINCT ON (job) job, finished_at AS "finishedAt", outcome, alert_sent AS "alertSent"',
+    'FROM job_run',
+    `WHERE job = ANY($1) AND outcome = ANY($2)${cronOnly ? " AND trigger = 'cron'" : ''}`,
+    `ORDER BY job, started_at ${order}`,
+  ].join(' ');
+}
+const LATEST_RAN_RUN_SQL = ranRunPerJobSql(false, 'DESC');
+const LATEST_RAN_CRON_RUN_SQL = ranRunPerJobSql(true, 'DESC');
+const EARLIEST_RAN_RUN_SQL = ranRunPerJobSql(false, 'ASC');
 
 // The cause of a failed run for job_run.failure, the log and the alert: the step and the code of
 // the error, never its message (it can quote the parameters of a failed query).
@@ -85,13 +108,14 @@ export class JobRunService implements BeforeApplicationShutdown {
     try {
       const report = await run();
       counters = report.counters;
+      // Also for a failed run: the alert then says that part of the work will not be retried.
+      lost = report.lost === true;
       if (report.failed !== undefined) {
         // The job ran to its end but did none of its work: failed, with its counters.
         outcome = 'failed';
         failure = report.failed.slice(0, JOB_FAILURE_MAX_LENGTH);
       } else {
         outcome = report.partial === true ? 'partial' : 'success';
-        lost = report.lost === true;
       }
     } catch (error) {
       // The step and the code only in the register and the mail: the message can quote the
@@ -205,36 +229,37 @@ export class JobRunService implements BeforeApplicationShutdown {
 
   // The latest run of each job that ran (any outcome but `skipped`), with whether its alert was
   // accepted and when the latest cron run and the earliest run of the job ended; a job without a
-  // run is absent. All three queries use the (job, started_at) index.
+  // run is absent. Three queries in all, whatever the number of jobs (/health is public).
   async latestFinished(): Promise<Map<JobName, LatestJobRun>> {
+    const [latestRows, lastCronRows, firstRows] = await Promise.all([
+      this.ranRunPerJob(LATEST_RAN_RUN_SQL),
+      this.ranRunPerJob(LATEST_RAN_CRON_RUN_SQL),
+      this.ranRunPerJob(EARLIEST_RAN_RUN_SQL),
+    ]);
     const latest = new Map<JobName, LatestJobRun>();
     for (const job of JOB_NAMES) {
-      const row = await this.runs.findOne({
-        where: { job, outcome: In(RAN_OUTCOMES) },
-        order: { startedAt: 'DESC' },
-      });
+      const row = latestRows.get(job);
       if (row?.finishedAt == null || row.outcome === null) {
         continue;
       }
-      const [lastCron, first] = await Promise.all([
-        this.runs.findOne({
-          where: { job, trigger: 'cron', outcome: In(RAN_OUTCOMES) },
-          order: { startedAt: 'DESC' },
-        }),
-        this.runs.findOne({
-          where: { job, outcome: In(RAN_OUTCOMES) },
-          order: { startedAt: 'ASC' },
-        }),
-      ]);
       latest.set(job, {
         finishedAt: row.finishedAt,
         outcome: row.outcome,
         alertSent: row.alertSent,
-        lastCronFinishedAt: lastCron?.finishedAt ?? null,
-        firstFinishedAt: first?.finishedAt ?? null,
+        lastCronFinishedAt: lastCronRows.get(job)?.finishedAt ?? null,
+        firstFinishedAt: firstRows.get(job)?.finishedAt ?? null,
       });
     }
     return latest;
+  }
+
+  // One row per job (of JOB_NAMES) that has a run that ran, keyed by the job.
+  private async ranRunPerJob(sql: string): Promise<Map<string, RanRunRow>> {
+    const rows: RanRunRow[] = await this.runs.query(sql, [
+      JOB_NAMES,
+      RAN_OUTCOMES,
+    ]);
+    return new Map(rows.map((row) => [row.job, row]));
   }
 
   // Writes the started row and deletes the job's rows past the retention. Returns the row's id, or

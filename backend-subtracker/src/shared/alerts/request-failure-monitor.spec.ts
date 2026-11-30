@@ -1,8 +1,10 @@
 import { Logger } from '@nestjs/common';
 import type { OperatorAlert, OperatorAlerts } from './operator-alerts.js';
 import {
+  ALERTED_DENIAL_CODES,
   ALERTED_DENIAL_PREFIXES,
   DENIAL_ALERT_THRESHOLD,
+  REQUEST_ALERT_BUDGET,
   REQUEST_ALERT_COOLDOWN_MS,
   REQUEST_ALERT_WINDOW_MS,
   RequestFailureMonitor,
@@ -122,7 +124,7 @@ describe('RequestFailureMonitor', () => {
   });
 
   describe('denials', () => {
-    it.each(['link_unknown', 'csrf_origin', 'session_expired'])(
+    it.each(['link_unknown', 'csrf_origin', 'session_unknown'])(
       'alerts once when %s reaches 20 in 10 minutes',
       (code) => {
         for (let i = 0; i < DENIAL_ALERT_THRESHOLD - 1; i++) {
@@ -143,11 +145,26 @@ describe('RequestFailureMonitor', () => {
     );
 
     it('ignores the codes without an alerted prefix', () => {
-      expect(ALERTED_DENIAL_PREFIXES).toEqual(['link_', 'csrf_', 'session_']);
+      expect(ALERTED_DENIAL_PREFIXES).toEqual(['link_', 'csrf_']);
       for (let i = 0; i < DENIAL_ALERT_THRESHOLD * 2; i++) {
         monitor.denial('validation');
         monitor.denial('role_missing');
         monitor.denial('admin_cannot_manage');
+      }
+
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    // They describe one user's cookie or account, not the system: lines in the log only.
+    it.each([
+      'session_missing',
+      'session_expired',
+      'session_revoked',
+      'session_inactive',
+    ])('never alerts for %s', (code) => {
+      expect(ALERTED_DENIAL_CODES).toEqual(['session_unknown']);
+      for (let i = 0; i < DENIAL_ALERT_THRESHOLD * 2; i++) {
+        monitor.denial(code);
       }
 
       expect(notify).not.toHaveBeenCalled();
@@ -242,5 +259,133 @@ describe('RequestFailureMonitor', () => {
     await vi.advanceTimersByTimeAsync(REQUEST_ALERT_COOLDOWN_MS);
 
     expect(alerts()).toHaveLength(1);
+  });
+
+  it('waits for the alerts on the way before the application shuts down', async () => {
+    let accept: (accepted: boolean) => void = () => undefined;
+    notify.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          accept = resolve;
+        }),
+    );
+    serverErrors(SERVER_ERROR_ALERT_THRESHOLD);
+    let done = false;
+    const shuttingDown = monitor.beforeApplicationShutdown().then(() => {
+      done = true;
+    });
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(false);
+
+    accept(true);
+    await shuttingDown;
+    expect(done).toBe(true);
+  });
+
+  describe('global budget', () => {
+    const ROUTES = ['/a', '/b', '/c', '/d', '/e'];
+
+    it('folds the series past the budget into one combined mail at the end of the window', async () => {
+      expect(REQUEST_ALERT_BUDGET).toBe(3);
+      for (const route of ROUTES.slice(0, REQUEST_ALERT_BUDGET)) {
+        serverErrors(SERVER_ERROR_ALERT_THRESHOLD, route);
+      }
+      expect(alerts()).toHaveLength(3);
+
+      // The 4th and 5th series within the window get no mail of their own.
+      await vi.advanceTimersByTimeAsync(60 * 1000);
+      serverErrors(SERVER_ERROR_ALERT_THRESHOLD, '/d');
+      for (let i = 0; i < DENIAL_ALERT_THRESHOLD; i++) {
+        monitor.denial('csrf_origin');
+      }
+      expect(alerts()).toHaveLength(3);
+
+      await vi.advanceTimersByTimeAsync(
+        REQUEST_ALERT_COOLDOWN_MS - 60 * 1000 - 1,
+      );
+      expect(alerts()).toHaveLength(3);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(alerts()).toHaveLength(4);
+      const combined = alerts()[3];
+      expect(combined.subject).toBe(
+        'SubTracker: wiele serii naraz (2 bez osobnego alarmu)',
+      );
+      expect(combined.text.split('\n')).toEqual([
+        'Limit 3 alarmów serii na 15 min został wyczerpany; te serie nie dostały osobnego maila:',
+        '- 5xx PUT /d: 5',
+        '- odmowa csrf_origin: 20',
+        `wersja: ${VERSION}`,
+        'Szczegóły w logu API (linie ExceptionsHandler i Denials).',
+      ]);
+      for (const part of [combined.subject, combined.text]) {
+        expect(part).not.toContain('@');
+        expect(part).not.toMatch(UUID);
+      }
+    });
+
+    it('sends no combined mail when nothing was folded', async () => {
+      for (const route of ROUTES.slice(0, REQUEST_ALERT_BUDGET)) {
+        serverErrors(SERVER_ERROR_ALERT_THRESHOLD, route);
+      }
+
+      await vi.advanceTimersByTimeAsync(REQUEST_ALERT_COOLDOWN_MS * 2);
+
+      expect(alerts()).toHaveLength(3);
+      expect(alerts().map((alert) => alert.subject)).not.toContainEqual(
+        expect.stringContaining('wiele serii'),
+      );
+    });
+
+    it('gives a new window its own budget', async () => {
+      for (const route of ROUTES.slice(0, REQUEST_ALERT_BUDGET)) {
+        serverErrors(SERVER_ERROR_ALERT_THRESHOLD, route);
+      }
+      await vi.advanceTimersByTimeAsync(REQUEST_ALERT_COOLDOWN_MS);
+
+      serverErrors(SERVER_ERROR_ALERT_THRESHOLD, '/d');
+
+      expect(alerts()).toHaveLength(4);
+      expect(alerts()[3].subject).toBe('SubTracker: seria błędów 5xx (PUT /d)');
+    });
+
+    it('alertsSent() awaits the combined mail once it is on the way', async () => {
+      for (const route of ROUTES.slice(0, REQUEST_ALERT_BUDGET + 1)) {
+        serverErrors(SERVER_ERROR_ALERT_THRESHOLD, route);
+      }
+      let accept: (accepted: boolean) => void = () => undefined;
+      notify.mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            accept = resolve;
+          }),
+      );
+      await vi.advanceTimersByTimeAsync(REQUEST_ALERT_COOLDOWN_MS);
+      expect(alerts().at(-1)?.subject).toContain('wiele serii');
+      let done = false;
+      const waiting = monitor.alertsSent().then(() => {
+        done = true;
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(done).toBe(false);
+
+      accept(true);
+      await waiting;
+      expect(done).toBe(true);
+    });
+
+    it('sends no combined mail after shutdown', async () => {
+      for (const route of ROUTES.slice(0, REQUEST_ALERT_BUDGET + 1)) {
+        serverErrors(SERVER_ERROR_ALERT_THRESHOLD, route);
+      }
+
+      monitor.onApplicationShutdown();
+      await vi.advanceTimersByTimeAsync(REQUEST_ALERT_COOLDOWN_MS);
+
+      expect(alerts()).toHaveLength(3);
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 });

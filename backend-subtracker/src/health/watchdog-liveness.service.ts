@@ -17,19 +17,26 @@ function isMissing(error: unknown): boolean {
 }
 
 // Checks that the watchdog is alive by the age of its heartbeat file (WATCHDOG_HEARTBEAT_FILE).
-// Without that setting it checks nothing (DEV, e2e). A dead watchdog is reported as a failed run,
-// so JobRunService mails the operator; the code only, never the path.
+// Without that setting it checks nothing in DEV (and e2e); in PROD a missing setting is a failed run
+// (heartbeat: not_configured), so one forgotten line in shared/.env cannot switch the check off
+// unseen. A dead watchdog is reported as a failed run, so JobRunService mails the operator; the code
+// only, never the path.
 @Injectable()
 export class WatchdogLivenessService {
   private readonly heartbeatFile: string | undefined;
+  private readonly production: boolean;
 
   constructor(config: ConfigService<EnvConfig, true>) {
-    this.heartbeatFile = envFromConfig(config).WATCHDOG_HEARTBEAT_FILE;
+    const env = envFromConfig(config);
+    this.heartbeatFile = env.WATCHDOG_HEARTBEAT_FILE;
+    this.production = env.MODE === 'PROD';
   }
 
   async check(now: Date): Promise<JobRunReport> {
     if (this.heartbeatFile === undefined) {
-      return { counters: { checked: 0 } };
+      return this.production
+        ? { counters: { checked: 0 }, failed: 'heartbeat: not_configured' }
+        : { counters: { checked: 0 } };
     }
     let modifiedAt: Date;
     try {

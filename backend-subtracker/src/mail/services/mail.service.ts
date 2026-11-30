@@ -1,4 +1,5 @@
 import {
+  type BeforeApplicationShutdown,
   Inject,
   Injectable,
   Logger,
@@ -30,7 +31,8 @@ import { isRecipientTypo, smtpFailureDetails } from '../smtp-error.js';
 
 // Quiet time for one mail type after an accepted failure alert.
 export const OPERATOR_ALERT_INTERVAL_MS = 15 * 60 * 1000;
-// Reserved while an alert is on the way, and kept as the retry delay when it fails.
+// Reserved while an alert is on the way, and kept as the retry delay when it fails; a summary that
+// was not accepted is sent again after it.
 export const OPERATOR_ALERT_RETRY_MS = 60 * 1000;
 
 // The error_message of the FAILED row of a mail whose recipient could not be checked.
@@ -45,7 +47,8 @@ interface OperatorAlertState {
   // it (three nodemailer timeouts of 30 s each), and a second alert would then go out in parallel.
   inFlight: boolean;
   // Set after an accepted alert, for blockedUntil: then the failures skipped in the window go out
-  // in a summary, instead of waiting for the next failure.
+  // in a summary, instead of waiting for the next failure. After a summary that was not accepted,
+  // set again for OPERATOR_ALERT_RETRY_MS.
   summaryTimer?: NodeJS.Timeout;
 }
 
@@ -73,7 +76,9 @@ function errorMessageOf(error: unknown): string {
 // gets nothing, and one deleted while its mail was on the way leaves an audit row without its
 // address. Each outcome leaves one log line with the type and the reason, never the address.
 @Injectable()
-export class MailService implements OnApplicationShutdown {
+export class MailService
+  implements BeforeApplicationShutdown, OnApplicationShutdown
+{
   private readonly logger = new Logger(MailService.name);
   private readonly operatorMail: string | undefined;
   private readonly operatorAlerts = new Map<MailType, OperatorAlertState>();
@@ -145,9 +150,15 @@ export class MailService implements OnApplicationShutdown {
     return outcome === 'sent';
   }
 
-  // Resolves when the failure alerts and summaries on the way have ended (e2e start()/close()).
+  // Resolves when the failure alerts and summaries on the way have ended (e2e start()/close(),
+  // shutdown).
   async alertsSent(): Promise<void> {
     await Promise.all(this.pendingAlerts);
+  }
+
+  // An alert writes its audit row: it has to end before the database connection closes.
+  async beforeApplicationShutdown(): Promise<void> {
+    await this.alertsSent();
   }
 
   onApplicationShutdown(): void {
@@ -288,7 +299,7 @@ export class MailService implements OnApplicationShutdown {
     }
     const id = rowId ?? 'brak (nie zapisano wiersza audytu)';
     await this.track(
-      this.sendOperatorAlert(type, state, 1, (reported) => {
+      this.sendOperatorAlert(type, state, 'alert', (reported) => {
         const skippedLine = `pominięte od poprzedniego alarmu: ${reported}`;
         return {
           subject: 'SubTracker: nieudana wysyłka maila',
@@ -301,7 +312,8 @@ export class MailService implements OnApplicationShutdown {
 
   // At the end of the window of an accepted alert: the failures skipped in it, unless none were or
   // an alert of the type is on the way. The same path as an alert: reservation, inFlight and, once
-  // accepted, a new window.
+  // accepted, a new window. One that is not accepted is retried after OPERATOR_ALERT_RETRY_MS with
+  // the count kept: nothing else would report it unless another mail of the type fails.
   private sendFailureSummary(type: MailType): void {
     const state = this.alertStateOf(type);
     state.summaryTimer = undefined;
@@ -309,7 +321,7 @@ export class MailService implements OnApplicationShutdown {
       return;
     }
     void this.track(
-      this.sendOperatorAlert(type, state, 0, (reported) => {
+      this.sendOperatorAlert(type, state, 'summary', (reported) => {
         const sentence =
           'Po poprzednim alarmie kolejne maile nie zostały wysłane.';
         const lines = [
@@ -342,12 +354,12 @@ export class MailService implements OnApplicationShutdown {
     return state;
   }
 
-  // `failures`: what this alert adds to the counter when it is not accepted (the failure that
-  // triggered it; none for a summary).
+  // An 'alert' that is not accepted adds the failure that triggered it to the counter; a 'summary'
+  // adds nothing and is sent again after OPERATOR_ALERT_RETRY_MS.
   private async sendOperatorAlert(
     type: MailType,
     state: OperatorAlertState,
-    failures: number,
+    kind: 'alert' | 'summary',
     contentFor: (reported: number) => MailContent,
   ): Promise<void> {
     state.blockedUntil = Date.now() + OPERATOR_ALERT_RETRY_MS;
@@ -369,8 +381,15 @@ export class MailService implements OnApplicationShutdown {
         OPERATOR_ALERT_INTERVAL_MS,
       );
       state.summaryTimer.unref();
+    } else if (kind === 'alert') {
+      state.skipped += 1;
     } else {
-      state.skipped += failures;
+      clearTimeout(state.summaryTimer);
+      state.summaryTimer = setTimeout(
+        () => this.sendFailureSummary(type),
+        OPERATOR_ALERT_RETRY_MS,
+      );
+      state.summaryTimer.unref();
     }
   }
 }

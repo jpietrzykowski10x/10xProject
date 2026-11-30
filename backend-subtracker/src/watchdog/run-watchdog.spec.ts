@@ -115,7 +115,7 @@ describe('runWatchdog', () => {
       jobs: { failures: 0, alerted: false },
       restarts: HEALTHY_RESTARTS,
     });
-    expect(run.heartbeats).toEqual([NOW]);
+    expect(run.heartbeats).toEqual([NOW, NOW]);
   });
 
   it('checks the API health and the frontend root on localhost', async () => {
@@ -334,7 +334,7 @@ describe('runWatchdog', () => {
     await expect(runWatchdog(CONFIG, run.deps)).resolves.toBeUndefined();
 
     expect(run.lines).toEqual(['watchdog run failed: boom']);
-    expect(run.heartbeats).toEqual([NOW]);
+    expect(run.heartbeats).toEqual([NOW, NOW]);
   });
 
   it('logs the code when the heartbeat cannot be written', async () => {
@@ -348,7 +348,66 @@ describe('runWatchdog', () => {
 
     await runWatchdog(CONFIG, run.deps);
 
-    expect(run.lines).toEqual(['cannot write the heartbeat: EACCES']);
+    // Once at the start, once at the end.
+    expect(run.lines).toEqual([
+      'cannot write the heartbeat: EACCES',
+      'cannot write the heartbeat: EACCES',
+    ]);
+  });
+
+  it('writes the heartbeat before the checks and the mails, and again at the end', async () => {
+    const run = fake({
+      api: undefined,
+      frontend: { status: 200 },
+      state: { api: DOWN_TWICE },
+    });
+    const order: string[] = [];
+    const original = { ...run.deps };
+    run.deps.writeHeartbeat = (now) => {
+      order.push('heartbeat');
+      return original.writeHeartbeat(now);
+    };
+    run.deps.get = (url, readJson) => {
+      order.push('check');
+      return original.get(url, readJson);
+    };
+    run.deps.sendMail = (content) => {
+      order.push('mail');
+      return original.sendMail(content);
+    };
+
+    await runWatchdog(CONFIG, run.deps);
+
+    expect(order).toEqual(['heartbeat', 'check', 'check', 'mail', 'heartbeat']);
+    expect(run.heartbeats).toEqual([NOW, NOW]);
+  });
+
+  it('carries on with the run when the first heartbeat cannot be written', async () => {
+    const run = fake({
+      api: undefined,
+      frontend: { status: 200 },
+      state: { api: DOWN_TWICE },
+    });
+    const original = { ...run.deps };
+    let calls = 0;
+    run.deps.writeHeartbeat = (now) => {
+      calls += 1;
+      return calls === 1
+        ? Promise.reject(
+            Object.assign(new Error('ENOSPC: /home/x/heartbeat'), {
+              code: 'ENOSPC',
+            }),
+          )
+        : original.writeHeartbeat(now);
+    };
+
+    await expect(runWatchdog(CONFIG, run.deps)).resolves.toBeUndefined();
+
+    expect(run.lines[0]).toBe('cannot write the heartbeat: ENOSPC');
+    expect(run.mails).toHaveLength(1);
+    expect(run.written()?.api?.alerted).toBe(true);
+    expect(run.heartbeats).toEqual([NOW]);
+    expect(run.lines.join('\n')).not.toContain('/home/x');
   });
 
   describe('restarts', () => {
@@ -544,7 +603,7 @@ describe('runWatchdog', () => {
         'state: mail sent: SubTracker: watchdog nie może zapisać stanu',
         'cannot write the state: ENOSPC',
       ]);
-      expect(run.heartbeats).toEqual([NOW]);
+      expect(run.heartbeats).toEqual([NOW, NOW]);
     });
 
     it('still sends the alerts of the run', async () => {

@@ -34,7 +34,7 @@ export interface WatchdogConfig {
   apiPort: number;
   frontendPort: number;
   stateFile: string;
-  // Touched at the end of every run; the API's watchdog-liveness job checks its age.
+  // Touched at the start and the end of every run; the API's watchdog-liveness job checks its age.
   heartbeatFile: string;
   // Touched by deploy.sh, rollback.sh and restore-db.sh when they release the lock: a restart
   // before its mtime was planned and does not count.
@@ -383,22 +383,29 @@ async function checkAndAlert(
   }
 }
 
-// One watchdog run. Logs one line per mail (sent or not) and per own error; a quiet run logs
-// nothing. Ends with the heartbeat, also after an own error, so the API knows the watchdog runs.
-// Never throws.
-export async function runWatchdog(
-  config: WatchdogConfig,
-  deps: WatchdogDeps,
-): Promise<void> {
-  const now = deps.now();
-  try {
-    await checkAndAlert(config, deps, now);
-  } catch (error) {
-    deps.log(`watchdog run failed: ${errorText(error)}`);
-  }
+// A heartbeat that cannot be written is logged with its code and does not stop the run.
+async function touchHeartbeat(deps: WatchdogDeps, now: Date): Promise<void> {
   try {
     await deps.writeHeartbeat(now);
   } catch (error) {
     deps.log(`cannot write the heartbeat: ${fileErrorCode(error)}`);
   }
+}
+
+// One watchdog run. Logs one line per mail (sent or not) and per own error; a quiet run logs
+// nothing. Touches the heartbeat before the checks and the mails, so a run that watchdog.sh's
+// timeout kills (slow SMTP) still shows the watchdog alive, and again at the end, also after an
+// own error. Never throws.
+export async function runWatchdog(
+  config: WatchdogConfig,
+  deps: WatchdogDeps,
+): Promise<void> {
+  const now = deps.now();
+  await touchHeartbeat(deps, now);
+  try {
+    await checkAndAlert(config, deps, now);
+  } catch (error) {
+    deps.log(`watchdog run failed: ${errorText(error)}`);
+  }
+  await touchHeartbeat(deps, now);
 }
