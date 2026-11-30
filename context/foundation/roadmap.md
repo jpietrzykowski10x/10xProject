@@ -1,216 +1,169 @@
 ---
 project: SubTracker
-version: 2
+version: 3
 status: draft
 created: 2026-10-16
 updated: 2026-11-30
 prd_version: 2
 main_goal: quality
 top_blocker: time
-milestone_id: observable-production-and-categories
-milestone_seq: 2
+milestone_id: budget-foresight-and-password-sign-in
+milestone_seq: 3
 milestone_status: open
 ---
 
 # Roadmap: SubTracker
 
-> Derived from `context/foundation/prd.md` (v2) + audyt obserwowalności `context/audits/observability/2026-11-22_sign-in-subscriptions-jobs-account-admin.md` + baseline po M-1.
+> Derived from `context/foundation/prd.md` (v2) — następna transza: wymagania nice-to-have z v1, których M-1 i M-2 nie pokryły — + baseline po M-2.
 > Edit-in-place; the next milestone continues this file. Archive only when an independent roadmap replaces it.
-> Slices below are listed in dependency order. The "At a glance" table is the index. Pozycje M-1 (F-01…F-03, S-01…S-10) są w `## Done` i `## Milestone History`; numeracja M-2 zaczyna się od S-11, żeby ID się nie powtarzały.
+> Slices below are listed in dependency order. The "At a glance" table is the index. Pozycje M-1 i M-2 są w `## Done` i `## Milestone History`; numeracja M-3 zaczyna się od S-19, żeby ID się nie powtarzały.
 
 ## Milestone
 
-**M-2: Widoczna produkcja i porządek w kategoriach** — Status: open
+**M-3: Budżet z wyprzedzeniem i logowanie hasłem** — Status: open
 
-- **Intent:** Operator dowiaduje się o awarii API, zadań cyklicznych i wysyłki maili z alarmu, a nie od użytkownika, i z jednej linii logu wie, gdzie i w której wersji coś padło (poprawki po audycie obserwowalności). Użytkownik może poprawić albo usunąć błędnie wpisaną własną kategorię i sortować oraz filtrować listę subskrypcji.
-- **Source materials:** `context/foundation/prd.md` (v2), w części „Niezawodność i diagnostyka (operator, v2)”, oraz raport audytu z 2026-11-22 (ID ustaleń przy FR-019…FR-024).
-- **Done when:** każde S-NN poniżej ma status `done`, a powtórny `/10x-observability-audit` pokazuje w „Changes since last audit” zamknięte ustalenia krytyczne P1, J1, J2 i L1.
-- **Scope anchors:** FR-019, FR-020, FR-021, FR-022, FR-023, FR-024, FR-025 (must-have v2); FR-009, FR-010 (spójność przy usuwaniu kategorii). Nice-to-have: FR-016.
-- **Sposób dostarczania (nie slice'y):** przed pierwszym PR-em M-2 osobny `chore/` z `/10x-impl-review-ci` w GitHub Actions, żeby każdy PR M-2 dostał automatyczny przegląd; S-14 i S-18 idą przez `/goal` + `/10x-goal-implement` (wąskie, dobrze sprawdzalne testami), reszta przez `/10x-implement` albo `/10x-tdd`. Zielony przebieg bez nadzoru nie zamyka slice'u: przegląd commitów i ręczna checklista przed merge'em.
-- **Kolejne kamienie milowe (plan, nie zobowiązanie):** M-3 — nice-to-have z v1: FR-012, FR-017, FR-015, FR-003; M-4 — FR-026, FR-027, NFR o kontach nieaktywnych 12 miesięcy i (nice-to-have na koniec) wielowybór w filtrach listy subskrypcji. Szczegóły w `## Parked`. Cel: cały zakres przed `hard_deadline` z PRD (2026-12-06), a jeśli się nie uda, M-3 i M-4 idą po nim.
+- **Intent:** Użytkownik widzi skutek nowej subskrypcji dla budżetu, zanim ją zapisze, sam ustawia progi alertów i dostaje okresowe przypomnienie o aktywnych alertach bez logowania; dodatkowo może logować się e-mailem i hasłem obok magic linku, a konto jest chronione przed zgadywaniem hasła.
+- **Source materials:** `context/foundation/prd.md` (v2), wymagania nice-to-have z v1 (kolejność realizacji wg notatki v2 nad „Functional Requirements”: po FR-016 kolejno FR-012, FR-017, FR-015, FR-003).
+- **Done when:** każde S-NN poniżej ma status `done`.
+- **Scope anchors:** FR-012, FR-017, FR-015, FR-003.
+- **Sposób dostarczania (nie slice'y):**
+  - S-19 (gwiazda przewodnia) przez `/10x-tdd`: prognoza to czysta funkcja na istniejących limitach, test przed kodem.
+  - S-20 przez `/goal` + `/10x-goal-implement` w osobnej sesji Claude Code (może iść równolegle z S-19); każdy commit fazy S-20 ma trailer `Run: /goal + /10x-goal-implement`, żeby przebieg bez nadzoru był widoczny w historii gita. Zielony przebieg nie zamyka slice'u: przegląd commitów i ręczna checklista przed merge'em.
+  - Pozostałe slice'y przez `/10x-implement` (podagent na fazę). Przed każdym `/10x-archive` lokalny `/10x-impl-review`.
+  - Poza roadmapą, przed terminem PRD: `/10x-repo-map` i `/10x-domain-distillation` (dokumenty `context/map/` i `context/domain/`), po S-19 i S-20, a przed S-21.
+- **Termin:** `hard_deadline` z PRD to 2026-12-06 (praca po godzinach). Przy ryzyku `time` kolejność stawia budżet przed hasłem; S-21–S-23 najpewniej przejdą za termin, co jest dopuszczone (M-3 jest ograniczony rezultatem, nie datą).
+- **Kolejny kamień milowy (plan, nie zobowiązanie):** M-4 — FR-026, FR-027, NFR o kontach nieaktywnych 12 miesięcy i (nice-to-have na koniec) wielowybór w filtrach listy subskrypcji. Szczegóły w `## Parked`.
 
 ## Vision recap
 
-Osoby korzystające z wielu subskrypcji i wielu kart tracą kontrolę nad cyklicznymi zobowiązaniami: przegapiają koniec okresów próbnych, płacą za nakładające się usługi i nie wiedzą, ile realnie wydają miesięcznie. SubTracker zbiera te zobowiązania w jednym miejscu, przelicza je do wspólnego mianownika (miesiąc/rok) i sam pilnuje duplikatów, budżetu i końców triali. Po M-1 wszystko to działa na produkcji; M-2 sprawia, że awaria tej automatyki nie przejdzie niezauważona.
+Osoby korzystające z wielu subskrypcji i wielu kart tracą kontrolę nad cyklicznymi zobowiązaniami: przegapiają koniec okresów próbnych, płacą za nakładające się usługi i nie wiedzą, ile realnie wydają miesięcznie. SubTracker zbiera te zobowiązania w jednym miejscu, przelicza je do wspólnego mianownika (miesiąc/rok) i sam pilnuje duplikatów, budżetu i końców triali. Po M-1 i M-2 to działa na produkcji i jest pilnowane alarmami; M-3 przesuwa kontrolę budżetu z chwili „po dodaniu” na chwilę decyzji i dodaje drugi sposób logowania.
 
 ## North star
 
-**S-11: Operator dostaje mail, gdy API leży albo zadanie cykliczne nie przeszło** — gwiazda przewodnia (najmniejszy przepływ end-to-end, którego działanie dowodzi, że kamień milowy spełnia swoją obietnicę) stoi pierwsza, bo dziś API w pętli restartów albo job cyklu życia niedziałający tygodniami wyglądają w logach jak cisza; zamyka 3 z 4 krytycznych ustaleń audytu i odpowiada na dawne pytanie roadmapy o minimalny alarm.
+**S-19: Użytkownik widzi przed dodaniem subskrypcji, czy i o ile przekroczy budżet** — gwiazda przewodnia (najmniejszy przepływ end-to-end, którego działanie dowodzi, że kamień milowy spełnia swoją obietnicę) stoi pierwsza: to reguła biznesowa PRD (alert o zbliżaniu się do limitu i jego przekroczeniu) użyta w chwili decyzji, na limitach już istniejących od S-08, bez żadnych wymagań wstępnych; przy celu `quality` idzie test-first.
 
 ## At a glance
 
-| ID   | Change ID                          | Outcome (user can …)                                                                 | Prerequisites | PRD refs                | Status   |
-| ---- | ---------------------------------- | ------------------------------------------------------------------------------------ | ------------- | ----------------------- | -------- |
-| S-11 | operator-liveness-alerts           | operator dostaje mail, gdy API nie odpowiada albo job padł lub nie ruszył przez 26 h | —             | FR-019                  | done        |
-| S-12 | independent-alert-channel          | alarm operatora dochodzi także przy awarii SMTP dla użytkowników                     | S-11          | FR-020                  | done        |
-| S-13 | request-context-and-denial-reasons | operator widzi w logu trasę, użytkownika i id żądania błędu oraz przyczyny odmów 4xx  | —             | FR-021                  | done |
-| S-14 | log-format-version-and-access-log  | operator czyta logi w jednym formacie, z wersją i access logiem obu procesów         | S-13          | FR-022                  | done |
-| S-15 | client-and-ssr-error-visibility    | błędy przeglądarki i SSR zostawiają ślad, a nieaktualny plik po deployu przeładowuje stronę | S-14     | FR-023                  | done |
-| S-16 | failure-causes-and-audit-trail     | operator widzi przyczynę porażki joba i maila, a usunięcia i odmowy admina mają ślad | S-11          | FR-024                  | done |
-| S-17 | own-category-rename-and-delete     | użytkownik zmienia nazwę własnej kategorii albo usuwa pustą                          | —             | FR-025, FR-009, FR-010  | done |
-| S-18 | subscription-list-sort-filter      | użytkownik sortuje i filtruje listę subskrypcji                                      | —             | FR-016                  | done |
+| ID   | Change ID                            | Outcome (user can …)                                                                                   | Prerequisites | PRD refs | Status   |
+| ---- | ------------------------------------ | ------------------------------------------------------------------------------------------------------ | ------------- | -------- | -------- |
+| S-19 | budget-forecast-before-add           | zobaczyć przed zapisem nowej subskrypcji, czy przekroczy limit całościowy albo kategorii, i o ile      | —             | FR-012   | ready    |
+| S-20 | configurable-budget-alert-thresholds | ustawić własne progi alertu budżetowego zamiast stałych 80% i 100%                                     | —             | FR-017   | ready    |
+| S-21 | periodic-alert-summary-email         | dostawać okresowy e-mail, gdy któryś alert (duplikaty w kategorii, budżet) jest aktywny                | S-20          | FR-015   | proposed |
+| S-22 | password-sign-in                     | ustawić hasło i logować się e-mailem i hasłem obok magic linku                                         | —             | FR-003   | ready    |
+| S-23 | password-lockout-and-self-unlock     | po kilku nieudanych próbach hasła konto się blokuje, a właściciel odblokowuje je linkiem z maila       | S-22          | FR-003   | proposed |
 
 ## Streams
 
 Navigation aid — groups items that share a Prerequisites chain. Canonical ordering still lives in the dependency graph below; this table is the proposed reading order across parallel tracks.
 
-| Stream | Theme                  | Chain                         | Note                                                                                              |
-| ------ | ---------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------- |
-| A      | Alarmy i zadania       | `S-11` → `S-12`, `S-16`       | Gwiazda przewodnia; `S-12` i `S-16` mogą iść równolegle po `S-11`.                                |
-| B      | Logi i diagnostyka     | `S-13` → `S-14` → `S-15`      | Równolegle ze Stream A; `S-14` dostaje id żądania z `S-13`, `S-15` dzieli z `S-14` `server.ts`.    |
-| C      | Własne kategorie       | `S-17`                        | Kolejność wg PRD v2: zaraz po audycie; technicznie niezależna, może wejść wcześniej, gdy A i B czekają. |
-| D      | Lista subskrypcji      | `S-18`                        | Nice-to-have; pierwszy kandydat na przebieg `/goal` bez nadzoru.                                   |
+| Stream | Theme              | Chain                      | Note                                                                                                  |
+| ------ | ------------------ | -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| A      | Budżet i alerty    | `S-19`, `S-20` → `S-21`    | Gwiazda przewodnia; `S-19` (TDD) i `S-20` (`/goal`) mogą iść równolegle, `S-21` korzysta z progów z `S-20`. |
+| B      | Logowanie hasłem   | `S-22` → `S-23`            | Niezależny od A, najbardziej wrażliwy na bezpieczeństwo; przy ryzyku `time` po A i po dokumentach C5. |
 
 ## Baseline
 
-What's already in place in the codebase as of `2026-11-22` (po M-1; z `CLAUDE.md` i raportu audytu, potwierdzone przez użytkownika).
+What's already in place in the codebase as of `2026-11-30` (po M-2; z `tech-stack.md`, `CLAUDE.md` i stanu zweryfikowanego przy zamykaniu M-2, potwierdzone przez użytkownika).
 Slices below assume these are present and do NOT re-scaffold them.
 
-- **Frontend:** present — Angular 22 z SSR, Angular Material, app-shell, widoki `/subscriptions`, `/dashboard`, `/budget`, `/account`, `/admin/users`.
-- **Backend / API:** present — NestJS 12, moduły `auth/`, `users/`, `mail/`, `subscriptions/`, `admin/`, joby `@nestjs/schedule` (cykl życia, sprzątanie auth, przypomnienia o trialu).
-- **Data:** present — PostgreSQL przez TypeORM, migracje w deployu, kopie bazy z retencją 180 dni.
-- **Auth:** present — magic link, sesje w ciasteczku, role ADMIN i SUPER_ADMIN, blokada konta.
-- **Deploy / infra:** present — GitHub Actions (`ci.yml`, `deploy-*.yml`), skrypty `deploy/mydevil/`, rollback, `prune-backups.sh` z crontaba.
-- **Observability:** partial — tylko logi procesów pod `forever` i jeden alarm mailowy (nieudany przebieg przypomnień, nieudana wysyłka maila); brak trackera błędów, monitora dostępności, rejestru przebiegów jobów i kontekstu w logach (audyt 2026-11-22: 62 ustalenia, 4 krytyczne).
+- **Frontend:** present — Angular 22 z SSR, Angular Material, app-shell; widoki `/subscriptions` (dodawanie w panelu), `/dashboard`, `/budget`, `/account`, `/admin/users`.
+- **Backend / API:** present — NestJS 12, moduły `auth/`, `users/`, `mail/`, `subscriptions/`, `admin/`, `jobs/`, `health/`, `observability/`; joby cykliczne z rejestrem przebiegów.
+- **Data:** present — PostgreSQL przez TypeORM, migracje w deployu; limity budżetu i progi duplikatów w `budget_settings` i `category_setting`, progi alertu budżetowego 80/100% stałe w kodzie.
+- **Auth:** present — magic link, sesje w ciasteczku, role ADMIN i SUPER_ADMIN, blokada konta (`is_active`); hasła nie ma.
+- **Deploy / infra:** present — GitHub Actions, skrypty `deploy/mydevil/`, rollback, watchdog z heartbeatem.
+- **Observability:** present — watchdog, rejestr i alarmy jobów, alarm ze ścieżki żądania z limitem dobowym, wspólny format logów, id żądania, przyczyny odmów (M-2 i `observability-audit-fixes`).
 
 ## Foundations
 
-Brak w M-2. Każda warstwa jest `present`, a brakujące elementy obserwowalności wchodzą w pierwszym slice'ie, który ich potrzebuje (rejestr przebiegów jobów w S-11, identyfikator żądania w S-13). Przegląd w CI (`/10x-impl-review-ci`) jest zmianą sposobu dostarczania, opisaną w karcie kamienia milowego, a nie Foundation.
+Brak w M-3. Każda warstwa jest `present`; przechowywanie haseł wchodzi w pierwszym slice'ie, który go potrzebuje (S-22), a definicja „aktywnego alertu” dla maila okresowego w S-21.
 
 ## Slices
 
-### S-11: Alarm o padnięciu API i zadań cyklicznych
+### S-19: Prognoza przekroczenia budżetu przed dodaniem
 
-- **Outcome:** operator dostaje mail, gdy API przestaje odpowiadać albo pada w pętli restartów (sprawdzenie spoza procesu API), oraz gdy zadanie cykliczne zakończy się błędem albo nie zakończy się w ciągu 26 godzin; każdy przebieg zadania zostawia trwały ślad.
-- **Change ID:** operator-liveness-alerts
-- **PRD refs:** FR-019
+- **Outcome:** użytkownik wypełniający formularz nowej subskrypcji widzi, zanim ją zapisze, czy po jej dodaniu przekroczy miesięczny limit całościowy albo limit jej kategorii, i o ile złotych („jeśli dodasz tę subskrypcję, przekroczysz budżet o X zł”).
+- **Change ID:** budget-forecast-before-add
+- **PRD refs:** FR-012
 - **Prerequisites:** —
-- **Parallel with:** S-13, S-17, S-18
+- **Parallel with:** S-20, S-21, S-22, S-23
 - **Blockers:** —
 - **Unknowns:**
-  - Interwał watchdoga i liczba porażek przed alarmem; czy watchdog pilnuje też frontendu SSR? — Owner: agent (`/10x-plan`). Block: no.
-- **Risk:** Stoi pierwsza, bo zamyka P1, J1 i J2 (krytyczne) i daje kanał, z którego korzystają S-12 i S-16. Ryzyko w części poza kodem: skrypt watchdoga wgrywany ręcznie (`scp`) i wpis w crontabie, jak `prune-backups.sh`; joby zostają idempotentne (`lessons.md`), mail bez danych użytkowników.
-- **Status:** done
+  - Czy prognoza dotyczy też edycji istniejącej subskrypcji (zmiana kwoty), czy tylko dodawania jak w FR-012? — Owner: user (przy `/10x-plan`). Block: no.
+- **Risk:** Stoi pierwsza jako gwiazda przewodnia i pierwsze użycie `/10x-tdd`: reguła musi liczyć tak samo jak alert z S-08 (te same subskrypcje „aktywne”, kwota miesięczna rocznych, grosze), inaczej prognoza i alert po zapisie powiedzą co innego.
+- **Status:** ready
 
-### S-12: Niezależny kanał alarmów
+### S-20: Własne progi alertów budżetowych
 
-- **Outcome:** alarm do operatora dochodzi także wtedy, gdy nie działa wysyłka maili do użytkowników: na produkcji wymagany jest osobny kanał alarmowy, blokada powtórzeń zaczyna działać dopiero po przyjęciu alarmu, a odrzucenie adresata przez serwer pocztowy jest odróżnione od literówki.
-- **Change ID:** independent-alert-channel
-- **PRD refs:** FR-020
-- **Prerequisites:** S-11
-- **Parallel with:** S-13, S-14, S-15, S-16, S-17, S-18
-- **Blockers:** Osobna skrzynka alarmowa na MyDevil — do założenia przez użytkownika przed deployem (walidacja PROD w `env.ts` zatrzyma start bez niej).
-- **Unknowns:**
-  - ~~Drugi kanał na MyDevil czy zewnętrzny SMTP?~~ Rozstrzygnięte 2026-11-22: osobna skrzynka na MyDevil, bez zewnętrznych dostawców. Świadomie akceptowane ograniczenie: awaria całej poczty MyDevil wyłącza też alarmy (watchdog z S-11 nadal zapisuje porażki w logu).
-- **Risk:** Po S-11, bo S-11 dodaje nowe wywołania alarmu, a S-12 utwardza ich drogę; ryzyko w deployu — nowy wymagany klucz w `shared/.env` przed merge'em.
-- **Status:** done
-
-### S-13: Kontekst żądania i przyczyny odmów w logu API
-
-- **Outcome:** każdy błąd serwera w logu API ma metodę, szablon trasy, id użytkownika i id żądania; wybrane odmowy 4xx (weryfikacja linku, sesja, CSRF/Origin, ranga administratora, walidacja) zostawiają linię z kodem przyczyny i nazwami pól, bez wartości i danych osobowych, z limitem.
-- **Change ID:** request-context-and-denial-reasons
-- **PRD refs:** FR-021
+- **Outcome:** użytkownik ustawia własne progi alertu budżetowego (ostrzeżenie i przekroczenie) zamiast stałych 80% i 100%; dashboard i strona budżetu pokazują alerty według jego progów, a bez ustawienia zostają 80% i 100%.
+- **Change ID:** configurable-budget-alert-thresholds
+- **PRD refs:** FR-017
 - **Prerequisites:** —
-- **Parallel with:** S-11, S-12, S-16, S-17, S-18
+- **Parallel with:** S-19, S-22, S-23
 - **Blockers:** —
 - **Unknowns:**
-  - Limit linii odmów 4xx: per proces i okno czasowe czy per kod przyczyny? — Owner: agent (`/10x-plan`). Block: no.
-- **Risk:** Zamyka L1 (krytyczne); ryzyko w odwróceniu świadomej decyzji „4xx nie logujemy” — powód (dane osobowe, rozrost logu przez obcy ruch) musi zostać spełniony testem, że linia nie zawiera adresu, tokenu ani query.
-- **Status:** done
+  - Progi wspólne dla wszystkich limitów czy osobne dla limitu całościowego i każdej kategorii? — Owner: user (przy `/10x-plan`). Block: no.
+- **Risk:** Rozszerza S-08 i zmienia regułę alertu, której używa też S-19; przebieg `/goal` wymaga planu z rozstrzygniętymi decyzjami, więc niewiadoma wyżej musi zostać zamknięta w planie, nie w trakcie przebiegu.
+- **Status:** ready
 
-### S-14: Format logu, wersja i access log
+### S-21: Okresowy e-mail z aktywnymi alertami
 
-- **Outcome:** logi obu procesów mają jednolity format bez kodów kolorów, ze znacznikiem czasu ISO ze strefą; linia startowa i `/health` podają wdrożoną wersję; każde żądanie zostawia jedną linię access logu (metoda, trasa, status, czas).
-- **Change ID:** log-format-version-and-access-log
-- **PRD refs:** FR-022
-- **Prerequisites:** S-13
-- **Parallel with:** S-11, S-12, S-16, S-17, S-18
-- **Blockers:** —
+- **Outcome:** użytkownik, u którego jest aktywny alert (próg duplikatów w kategorii albo próg budżetu), dostaje okresowy e-mail z ich podsumowaniem i linkiem do aplikacji; bez aktywnych alertów mail nie wychodzi, a użytkownik może z niego zrezygnować.
+- **Change ID:** periodic-alert-summary-email
+- **PRD refs:** FR-015
+- **Prerequisites:** S-20
+- **Parallel with:** S-19, S-22, S-23
+- **Blockers:** DKIM i DMARC dla domeny nadawcy na MyDevil (dziś DMARC FAIL) — konfiguracja po stronie użytkownika; bez niej mail okresowy może trafiać do spamu (Open Roadmap Questions #1).
 - **Unknowns:**
-  - Czy MyDevil rotuje i ogranicza logi `forever`? Access log zwiększy ich objętość. — Owner: user. Block: no.
-- **Risk:** Po S-13, bo access log używa jego id żądania; wąski i dobrze sprawdzalny testami, więc kandydat na przebieg `/goal` + `/10x-goal-implement`.
-- **Status:** done
+  - Częstotliwość (tygodniowo czy miesięcznie) i sposób rezygnacji (ustawienie na koncie czy link w mailu)? — Owner: user (przy `/10x-plan`). Block: no.
+- **Risk:** Po S-20, bo „aktywny alert” budżetu liczy się z progów użytkownika; nowy job cykliczny musi nadrabiać pominięte przebiegi i mieć trwały znacznik wysyłki (`lessons.md`), a każde powtarzanie liczyć najgorszy przypadek maili na dobę.
+- **Status:** proposed
 
-### S-15: Błędy przeglądarki i SSR nie znikają
+### S-22: Logowanie e-mailem i hasłem
 
-- **Outcome:** strony i formularze nie zamieniają nieznanego błędu w ogólny komunikat bez zapisu przyczyny, błąd nawigacji przy renderowaniu na serwerze nie wygląda jak 404, a nieaktualny plik aplikacji po wdrożeniu przeładowuje stronę.
-- **Change ID:** client-and-ssr-error-visibility
-- **PRD refs:** FR-023
-- **Prerequisites:** S-14
-- **Parallel with:** S-12, S-16, S-17, S-18
-- **Blockers:** —
-- **Unknowns:**
-  - Czy błędy z przeglądarki mają trafiać do API (PRD Open Questions #2)? Do decyzji slice obejmuje tylko konsolę przeglądarki i log serwera SSR. — Owner: user. Block: no.
-- **Risk:** Po S-14, bo oba zmieniają `server.ts` (access log, middleware błędów); ryzyko w zmianie zachowania guardów i formularzy widocznej dla użytkownika — testy e2e komunikatów muszą zostać zielone.
-- **Status:** done
-
-### S-16: Przyczyny porażek i ślad audytowy
-
-- **Outcome:** zadania cykliczne i wysyłka maili rozróżniają przyczyny porażki (brak konta, konto zablokowane, błąd bazy, błąd SMTP), a usunięcie konta, odmowy akcji administratora i jego wyszukiwania zostawiają ślad audytowy.
-- **Change ID:** failure-causes-and-audit-trail
-- **PRD refs:** FR-024
-- **Prerequisites:** S-11
-- **Parallel with:** S-12, S-13, S-14, S-15, S-17, S-18
-- **Blockers:** —
-- **Unknowns:** —
-- **Risk:** Po S-11, bo przyczyny trafiają do jego rejestru przebiegów; ryzyko w zakresie (wiele drobnych ustaleń) — plan grupuje je w fazy wg modułu, a reszta z §6 pkt 8 raportu wchodzi tylko tam, gdzie slice i tak dotyka kodu.
-- **Notes:** Przeniesione z przeglądu CI S-11 (PR #62, `context/changes/operator-liveness-alerts/reviews/impl-review.md`, F3): ścieżka „poprzedni przebieg trwa” (`recordSkipped` przy podniesionej fladze `running`) w trzech schedulerach nie ma testów; dopisać po jednym teście na scheduler (pierwszy przebieg trzymany otwarty, drugi zostawia wiersz `skipped`; dla przypomnień także: drugie wywołanie rozwiązuje się dopiero po pierwszym, na czym polega `idle()`). Z trzeciego przeglądu (PR #62, F3): testy granicy 12 h w `watchdog-policy.spec.ts` liczą czas ze stałej `REMIND_EVERY_HOURS`, więc zmianę progu łapie tylko test przypinający wartość; dopisać przypadki z dosłownymi czasami (11 h 59 min cicho, 12 h przypomnienie).
-- **Status:** done
-
-### S-17: Zmiana nazwy i usuwanie własnych kategorii
-
-- **Outcome:** użytkownik zmienia nazwę własnej kategorii albo usuwa ją, jeśli nie ma w niej subskrypcji; przy niepustej widzi komunikat, że najpierw musi przenieść albo usunąć jej subskrypcje. Kategorie predefiniowane się nie zmieniają, a próg duplikatów i limit budżetu usuwanej kategorii nie zostają osierocone.
-- **Change ID:** own-category-rename-and-delete
-- **PRD refs:** FR-025, FR-009, FR-010
+- **Outcome:** zalogowany użytkownik ustawia albo zmienia hasło na stronie konta i od tej chwili może logować się e-mailem i hasłem; magic link działa dalej, a konto bez hasła loguje się jak dotąd.
+- **Change ID:** password-sign-in
+- **PRD refs:** FR-003
 - **Prerequisites:** —
-- **Parallel with:** S-11, S-12, S-13, S-14, S-15, S-16, S-18
+- **Parallel with:** S-19, S-20, S-21
 - **Blockers:** —
 - **Unknowns:**
-  - ~~Co z subskrypcjami usuwanej kategorii?~~ Rozstrzygnięte 2026-11-22 (PRD Open Questions #1): usunąć można tylko pustą.
-  - Gdzie w UI: na stronie budżetu, w formularzu subskrypcji czy na osobnej liście kategorii? — Owner: user (makiety ASCII wg `lessons.md`). Block: no.
-- **Risk:** Kolejność wg PRD v2 — zaraz po poprawkach audytu, choć technicznie niezależny. Ryzyko w kluczu obcym `subscription.category_id` (`23503` musi dać 409, nie 500; helper w `shared/database/`), w unikalności nazw (`toNameKey`) przy zmianie nazwy i w sortowaniu z `POLISH_COLLATION`.
-- **Status:** done
+  - Minimalne wymagania hasła i czy zmiana hasła wylogowuje inne sesje? — Owner: user (przy `/10x-plan`). Block: no.
+- **Risk:** Pierwsze przechowywanie sekretu użytkownika: odpowiedź na zły e-mail i złe hasło musi być taka sama jak dla nieznanego adresu (bez ujawniania kont), a hasło nigdy nie trafia do logu, odmowy ani maila.
+- **Status:** ready
 
-### S-18: Sortowanie i filtrowanie listy subskrypcji
+### S-23: Blokada po nieudanych próbach hasła i samoobsługowe odblokowanie
 
-- **Outcome:** użytkownik sortuje listę subskrypcji (np. po nazwie, kwocie, dacie rozliczenia) i filtruje ją (np. po kategorii, statusie).
-- **Change ID:** subscription-list-sort-filter
-- **PRD refs:** FR-016
-- **Prerequisites:** —
-- **Parallel with:** S-11, S-12, S-13, S-14, S-15, S-16, S-17
+- **Outcome:** po kilku nieudanych próbach hasła konto zostaje zablokowane (mechanizm blokady z S-09), właściciel dostaje mail z linkiem odblokowującym i odblokowuje je sam, bez administratora.
+- **Change ID:** password-lockout-and-self-unlock
+- **PRD refs:** FR-003
+- **Prerequisites:** S-22
+- **Parallel with:** S-19, S-20, S-21
 - **Blockers:** —
 - **Unknowns:**
-  - Sortowanie i filtrowanie w przeglądarce czy w API? Przy małej skali (PRD `target_scale: small`) przeglądarka wystarczy. — Owner: agent (`/10x-plan`). Block: no.
-- **Risk:** Nice-to-have na koniec M-2; wąski zakres we froncie, więc pierwszy kandydat na przebieg `/goal` + `/10x-goal-implement`. Widok listy sprawdzany w trzech szerokościach (`lessons.md`).
-- **Status:** done
+  - Liczba prób i okno czasowe przed blokadą oraz czy odblokowanie linkiem obejmuje też blokadę nałożoną przez administratora (raczej nie)? — Owner: user (przy `/10x-plan`). Block: no.
+- **Risk:** Decyzja z 2026-11-21: blokada przez `is_active = false`, więc dotyka także magic linku i sesji; zgadujący może celowo blokować cudze konto, więc link odblokowujący i limit maili o blokadzie (najwyżej raz na godzinę) są częścią slice'u, nie dodatkiem.
+- **Status:** proposed
 
 ## Backlog Handoff
 
-| Roadmap ID | Change ID                          | Suggested issue title                                   | Ready for `/10x-plan` | Notes |
-| ---------- | ---------------------------------- | ------------------------------------------------------- | --------------------- | ----- |
-| S-11       | operator-liveness-alerts           | Watchdog API i rejestr przebiegów jobów z alarmem       | done                   | Zarchiwizowane 2026-11-22 |
-| S-12       | independent-alert-channel          | Osobny kanał alarmów operatora                          | done                  | Zarchiwizowane 2026-11-24 |
-| S-13       | request-context-and-denial-reasons | Kontekst żądania i przyczyny odmów 4xx w logu API       | done                   | Zarchiwizowane 2026-11-23 |
-| S-14       | log-format-version-and-access-log  | Format logu, wersja i access log                        | no                    | Po S-13; kandydat na `/goal` |
-| S-15       | client-and-ssr-error-visibility    | Widoczność błędów przeglądarki i SSR                    | no                    | Po S-14 |
-| S-16       | failure-causes-and-audit-trail     | Przyczyny porażek jobów i maili, ślad audytowy          | no                    | Po S-11 |
-| S-17       | own-category-rename-and-delete     | Zmiana nazwy i usuwanie pustej własnej kategorii        | done                  | Zarchiwizowane 2026-11-25 |
-| S-18       | subscription-list-sort-filter      | Sortowanie i filtrowanie listy subskrypcji              | yes                   | Kandydat na `/goal` |
-| —          | observability-audit-rest           | Obserwowalność — reszta audytu z 2026-11-25             | no                    | Punkt 8 raportu [`2026-11-25_sign-in-subscriptions-jobs-account-admin.md`](../audits/observability/2026-11-25_sign-in-subscriptions-jobs-account-admin.md), pominięty w `observability-audit-fixes`: J-N4, J-N6, J-N9, J-N11, L-N4, L-N5, L-N7, L-N8, A-N1, A-N3…A-N6, S-N2…S-N4, P-N7 oraz otwarte z poprzedniego audytu L9, L11, J12, S5, S6, S9, S11, S13, P9, P10. Poza raportem: krótki cache `/health` (30 s) — tylko przy celowym zalewaniu endpointu, decyzja 2026-11-30: zostaje bez zmian |
+| Roadmap ID | Change ID                            | Suggested issue title                                          | Ready for `/10x-plan` | Notes |
+| ---------- | ------------------------------------ | -------------------------------------------------------------- | --------------------- | ----- |
+| S-19       | budget-forecast-before-add           | Prognoza przekroczenia budżetu w formularzu nowej subskrypcji | yes                   | Gwiazda przewodnia; `/10x-plan`, potem `/10x-tdd` |
+| S-20       | configurable-budget-alert-thresholds | Własne progi alertów budżetowych                               | yes                   | `/10x-plan`, potem `/goal` + `/10x-goal-implement` (trailer w commitach) |
+| S-21       | periodic-alert-summary-email         | Okresowy e-mail z aktywnymi alertami                           | no                    | Po S-20; dostarczalność zależy od DKIM i DMARC |
+| S-22       | password-sign-in                     | Logowanie e-mailem i hasłem                                    | yes                   | Po S-19, S-20 i dokumentach C5 (ryzyko `time`) |
+| S-23       | password-lockout-and-self-unlock     | Blokada po nieudanych próbach i odblokowanie mailem            | no                    | Po S-22 |
+| —          | observability-audit-rest             | Obserwowalność — reszta audytu z 2026-11-25                    | no                    | Punkt 8 raportu [`2026-11-25_sign-in-subscriptions-jobs-account-admin.md`](../audits/observability/2026-11-25_sign-in-subscriptions-jobs-account-admin.md), pominięty w `observability-audit-fixes`: J-N4, J-N6, J-N9, J-N11, L-N4, L-N5, L-N7, L-N8, A-N1, A-N3…A-N6, S-N2…S-N4, P-N7 oraz otwarte z poprzedniego audytu L9, L11, J12, S5, S6, S9, S11, S13, P9, P10. Poza raportem: krótki cache `/health` (30 s) — tylko przy celowym zalewaniu endpointu, decyzja 2026-11-30: zostaje bez zmian |
 
 ## Open Roadmap Questions
 
-1. **Czy poczta MyDevil wystarczy dla magic linku, przypomnień i alarmów, czy potrzebny jest zewnętrzny dostawca e-maili?** Na produkcji 2026-11-09 maile dochodzą na Gmaila i Outlooka, SPF PASS, DKIM brak, DMARC FAIL; do naprawy DKIM i DMARC przed publicznym startem (konfiguracja bez kodu). — Owner: user. Block: — (dotyczy S-12 i M-3: FR-015).
+1. **Czy poczta MyDevil wystarczy dla magic linku, przypomnień i alarmów, czy potrzebny jest zewnętrzny dostawca e-maili?** Na produkcji 2026-11-09 maile dochodzą na Gmaila i Outlooka, SPF PASS, DKIM brak, DMARC FAIL; do naprawy DKIM i DMARC przed publicznym startem (konfiguracja bez kodu). — Owner: user. Block: — (dotyczy S-21: FR-015).
 2. **Czy błędy z przeglądarki mają trafiać do API?** (PRD Open Questions #2) — Owner: user. Block: — (S-15 bez tego endpointu).
 3. **Czy MyDevil rotuje i ogranicza logi procesów?** Założenie niepotwierdzone w audycie; pętla restartów albo access log mogą zapełnić dysk. — Owner: user. Block: — (dotyczy S-11, S-14).
 4. ~~Jak w MVP realizujemy usunięcie danych w 30 dni?~~ Rozstrzygnięte w M-1 (S-10). ~~Czy MVP potrzebuje minimalnego alarmu?~~ Tak — S-11 (M-2).
 
 ## Parked
 
-- **Plan M-3 — FR-012: prognoza przekroczenia budżetu przed dodaniem** — Why parked: nice-to-have z v1, kolejność wg PRD v2 po M-2; czysta funkcja, kandydat na pierwsze użycie `/10x-tdd`.
-- **Plan M-3 — FR-017: konfigurowalne progi alertów budżetowych** — Why parked: nice-to-have z v1, rozszerza S-08; pasuje do FR-012.
-- **Plan M-3 — FR-015: okresowy e-mail podsumowujący alerty** — Why parked: nice-to-have z v1; korzysta z rejestru przebiegów (S-11) i kanału alarmów (S-12), dostarczalność zależy od DKIM i DMARC.
-- **Plan M-3 — FR-003: logowanie e-mailem i hasłem** — Why parked: nice-to-have z v1, największe i najbardziej wrażliwe na bezpieczeństwo. Kilka nieudanych prób blokuje konto przez `is_active = false` z S-09 (decyzja 2026-11-21); samoobsługowe odblokowanie razem z nim.
 - **Plan M-4 — FR-026: ikony form płatności na liście** — Why parked: nice-to-have v2 na koniec (PRD v2). Ikona inline SVG z etykietą dla czytnika ekranu; w kompaktowej tabeli (container query poniżej 680 px) zastąpiłaby dopisek „· BLIK” pod nazwą.
 - **Plan M-4 — FR-027: zaufane urządzenia i mail „to nie ja”** — Why parked: nice-to-have v2 na koniec (PRD v2); blokada mechanizmem z S-09.
 - **Plan M-4 — NFR: powiadomienie o koncie nieaktywnym 12 miesięcy** — Why parked: pierwsze takie konta pojawią się najwcześniej rok po starcie (PRD v2).
@@ -226,6 +179,7 @@ Brak w M-2. Każda warstwa jest `present`, a brakujące elementy obserwowalnośc
 ## Milestone History
 
 - **M-1: MVP — kontrola subskrypcji i budżetu** (`mvp-subscription-control`) — closed 2026-11-22. Wszystkie FR konieczne z PRD v1 działają na produkcji: logowanie magic linkiem, lista z edycją i usuwaniem, sumy na dashboardzie, cykl życia i przypomnienie o trialu, duplikaty, limity budżetu, panel administratora i usunięcie konta (13/13 pozycji).
+- **M-2: Widoczna produkcja i porządek w kategoriach** (`observable-production-and-categories`) — closed 2026-11-30. Operator dowiaduje się o awarii API, jobów i wysyłki maili z alarmu (watchdog z restartami i heartbeatem, potwierdzony alarm jobów, alarm ze ścieżki żądania z limitem), logi obu procesów mają wspólny format, wersję, id żądania i przyczyny odmów; użytkownik zmienia nazwę i usuwa własne kategorie oraz sortuje i filtruje listę (8/8 pozycji, 9/9 FR; powtórny audyt 2026-11-25 zamknął P1, J1, J2, L1; poprawki audytu w `observability-audit-fixes`).
 
 ## Done
 
