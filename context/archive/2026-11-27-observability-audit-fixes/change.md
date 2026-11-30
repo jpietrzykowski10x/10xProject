@@ -1,10 +1,10 @@
 ---
 change_id: observability-audit-fixes
 title: Poprawki z powtórnego audytu obserwowalności (sekcja 6, punkty 1–7)
-status: impl_reviewed
+status: archived
 created: 2026-11-27
 updated: 2026-11-30
-archived_at: null
+archived_at: 2026-11-30T21:57:07Z
 ---
 
 ## Notes
