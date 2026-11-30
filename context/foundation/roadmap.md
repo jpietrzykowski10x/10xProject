@@ -3,7 +3,7 @@ project: SubTracker
 version: 2
 status: draft
 created: 2026-10-16
-updated: 2026-11-25
+updated: 2026-11-30
 prd_version: 2
 main_goal: quality
 top_blocker: time
@@ -196,6 +196,7 @@ Brak w M-2. Każda warstwa jest `present`, a brakujące elementy obserwowalnośc
 | S-16       | failure-causes-and-audit-trail     | Przyczyny porażek jobów i maili, ślad audytowy          | no                    | Po S-11 |
 | S-17       | own-category-rename-and-delete     | Zmiana nazwy i usuwanie pustej własnej kategorii        | done                  | Zarchiwizowane 2026-11-25 |
 | S-18       | subscription-list-sort-filter      | Sortowanie i filtrowanie listy subskrypcji              | yes                   | Kandydat na `/goal` |
+| —          | observability-audit-rest           | Obserwowalność — reszta audytu z 2026-11-25             | no                    | Punkt 8 raportu [`2026-11-25_sign-in-subscriptions-jobs-account-admin.md`](../audits/observability/2026-11-25_sign-in-subscriptions-jobs-account-admin.md), pominięty w `observability-audit-fixes`: J-N4, J-N6, J-N9, J-N11, L-N4, L-N5, L-N7, L-N8, A-N1, A-N3…A-N6, S-N2…S-N4, P-N7 oraz otwarte z poprzedniego audytu L9, L11, J12, S5, S6, S9, S11, S13, P9, P10. Poza raportem: krótki cache `/health` (30 s) — tylko przy celowym zalewaniu endpointu, decyzja 2026-11-30: zostaje bez zmian |
 
 ## Open Roadmap Questions
 
