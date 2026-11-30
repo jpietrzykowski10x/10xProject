@@ -26,7 +26,7 @@ import { User } from '../../users/entities/user.entity.js';
 import { normalizeEmail } from '../../users/normalize-email.js';
 import { withDenial } from '../../shared/logging/denial.js';
 import { AccountBlockedException } from '../account-blocked.exception.js';
-import { LinkDenial } from '../auth-denials.js';
+import { LinkDenial, SIGNIN_ACCOUNT_BLOCKED_DENIAL } from '../auth-denials.js';
 import {
   BLOCKED_MAIL_RESEND_INTERVAL,
   MAGIC_LINK_TTL,
@@ -99,7 +99,10 @@ export class AuthService {
       }
       // Before the consents below: a blocked account keeps the ones it has.
       if (!user.isActive) {
-        throw new AccountBlockedException(this.supportEmail);
+        throw withDenial(new AccountBlockedException(this.supportEmail), {
+          code: SIGNIN_ACCOUNT_BLOCKED_DENIAL,
+          ids: { account: user.id },
+        });
       }
       // Whoever filled in the form may not own the mailbox, so until the address is confirmed the
       // latest consents count. A confirmed account keeps those its owner gave.
@@ -135,7 +138,10 @@ export class AuthService {
     );
     if (outcome.kind === 'blocked') {
       await this.sendBlockedMailOnce(outcome.userId, outcome.address);
-      throw new AccountBlockedException(this.supportEmail);
+      throw withDenial(new AccountBlockedException(this.supportEmail), {
+        code: SIGNIN_ACCOUNT_BLOCKED_DENIAL,
+        ids: { account: outcome.userId },
+      });
     }
     this.sendLink(outcome.kind === 'issued' ? outcome.link : null);
   }
@@ -346,6 +352,7 @@ export class AuthService {
     address: string,
   ): Promise<void> {
     if (this.blockedMailInFlight.has(userId)) {
+      this.logBlockedMailSkipped(userId, 'in_flight');
       return;
     }
     this.blockedMailInFlight.add(userId);
@@ -358,6 +365,8 @@ export class AuthService {
           address,
           accountBlockedMail({ contact: this.supportEmail }),
         );
+      } else {
+        this.logBlockedMailSkipped(userId, 'recent');
       }
     } finally {
       if (sending === undefined) {
@@ -369,6 +378,14 @@ export class AuthService {
         sending.finally(() => this.blockedMailInFlight.delete(userId)),
       );
     }
+  }
+
+  // The account id only, never the address (L-N11): why a blocked owner got no mail this time.
+  private logBlockedMailSkipped(
+    userId: string,
+    reason: 'in_flight' | 'recent',
+  ): void {
+    this.logger.log(`Blocked-account mail for ${userId} skipped: ${reason}`);
   }
 
   // Attempted means an audit row of the mail of the block, SENT or FAILED: a failed one closes the

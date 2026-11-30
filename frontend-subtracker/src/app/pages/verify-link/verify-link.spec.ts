@@ -1,17 +1,23 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatButtonHarness } from '@angular/material/button/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { environment } from '../../../environments/environment';
+import type { MockInstance } from 'vitest';
+import { AuthService } from '../../auth/auth.service';
 import { ErrorReporter } from '../../shared/error-reporter';
 import { VerifyLink } from './verify-link';
 
 // Only proves the component is created and its template rendered with the providers it has in the
 // app (a lost import or provider fails here); it says nothing about behaviour. verify() also proves
 // that rendering sends no request.
+@Component({ template: '' })
+class Empty {}
+
 describe('VerifyLink', () => {
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();
@@ -22,10 +28,106 @@ describe('VerifyLink', () => {
       imports: [VerifyLink],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
+    vi.spyOn(TestBed.inject(ErrorReporter), 'report').mockImplementation(() => {});
     const fixture = TestBed.createComponent(VerifyLink);
     await fixture.whenStable();
 
     expect(fixture.componentInstance).toBeTruthy();
+  });
+});
+
+// The oracle is the sign-in flow of S-01 with the checks of L-N3 and L-N9: after a 200 from
+// POST /auth/verify the page asks GET /auth/session. A user there means the browser kept the
+// cookie, so the list opens; `user: null` means the browser dropped it, so the page explains it
+// and reports it; an outage of that check is left to the list's guard. A link without a token is
+// a bad link and is reported too.
+describe('VerifyLink session check', () => {
+  const user = { id: 'u1', email: 'anna@example.com', roles: ['USER'] };
+  const sessionUrl = `${environment.apiUrl}/auth/session`;
+  let report: MockInstance<ErrorReporter['report']>;
+
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  async function verifiedLink(): Promise<RouterTestingHarness> {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([
+          { path: 'auth/verify', component: VerifyLink },
+          { path: 'subscriptions', component: Empty },
+          { path: 'sign-in', component: Empty },
+        ]),
+      ],
+    });
+    report = vi.spyOn(TestBed.inject(ErrorReporter), 'report').mockImplementation(() => {});
+    const harness = await RouterTestingHarness.create('/auth/verify#token=abc');
+    const loader = TestbedHarnessEnvironment.loader(harness.fixture);
+    await (await loader.getHarness(MatButtonHarness.with({ text: 'Zaloguj' }))).click();
+    TestBed.inject(HttpTestingController)
+      .expectOne({ method: 'POST', url: `${environment.apiUrl}/auth/verify` })
+      .flush(user);
+    return harness;
+  }
+
+  it('opens the list when the session is there, with the user known to AuthService', async () => {
+    const harness = await verifiedLink();
+
+    TestBed.inject(HttpTestingController).expectOne(sessionUrl).flush({ user });
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/subscriptions');
+    expect(TestBed.inject(AuthService).currentUser()).toEqual(user);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('explains and reports a session cookie the browser did not store', async () => {
+    const harness = await verifiedLink();
+
+    TestBed.inject(HttpTestingController).expectOne(sessionUrl).flush({ user: null });
+    await harness.fixture.whenStable();
+
+    const host = harness.routeNativeElement as HTMLElement;
+    const alerts = host.querySelectorAll('[role="alert"]');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].textContent).toContain('przeglądarka nie zapisała ciasteczka sesji');
+    expect(host.querySelector('a[href="/sign-in"]')).not.toBeNull();
+    expect(host.querySelectorAll('button')).toHaveLength(0);
+    expect(TestBed.inject(Router).url).toBe('/auth/verify#token=abc');
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+      'VerifyLink',
+      new Error('session cookie not stored'),
+    );
+  });
+
+  it('opens the list when the session check fails, leaving it to the guard', async () => {
+    const harness = await verifiedLink();
+
+    TestBed.inject(HttpTestingController).expectOne(sessionUrl).error(new ProgressEvent('error'));
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/subscriptions');
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('shows a bad link and reports it when the address has no token', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'auth/verify', component: VerifyLink }]),
+      ],
+    });
+    report = vi.spyOn(TestBed.inject(ErrorReporter), 'report').mockImplementation(() => {});
+    const harness = await RouterTestingHarness.create('/auth/verify');
+
+    const host = harness.routeNativeElement as HTMLElement;
+    const alerts = host.querySelectorAll('[role="alert"]');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].textContent).toContain('nieprawidłowy');
+    expect(report).toHaveBeenCalledExactlyOnceWith('VerifyLink', new Error('link without token'));
   });
 });
 

@@ -92,3 +92,14 @@ it('writes the frames of an Error on the lines below, without the stack heading'
     '    at callHook (main.server.mjs:20:3)',
   ]);
 });
+
+it('writes a 401 the caller marks as unexpected and skips one it does not', () => {
+  const reporter = reporterWith(new Request('http://localhost:4000/'));
+  const error = new HttpErrorResponse({ status: 401, url: 'http://localhost:3000/auth/session' });
+
+  reporter.report('guestGuard', error);
+  expect(consoleError).not.toHaveBeenCalled();
+
+  reporter.report('guestGuard', error, { unexpected401: true });
+  expect(loggedLine().endsWith('[guestGuard] GET / HTTP 401 /auth/session')).toBe(true);
+});

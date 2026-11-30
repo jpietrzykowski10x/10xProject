@@ -788,29 +788,29 @@ Dokumenty opisują nowe zachowanie, a punkt 8 audytu zostaje zapisany w backlogu
 
 #### Automated
 
-- [x] 4.1 Testy jednostkowe API przechodzą
-- [x] 4.2 Lint i build API przechodzą
-- [x] 4.3 Testy frontu w obu strefach przechodzą
-- [x] 4.4 Build frontu i e2e przechodzą
+- [x] 4.1 Testy jednostkowe API przechodzą — fd5232a
+- [x] 4.2 Lint i build API przechodzą — fd5232a
+- [x] 4.3 Testy frontu w obu strefach przechodzą — fd5232a
+- [x] 4.4 Build frontu i e2e przechodzą — fd5232a
 
 #### Manual
 
-- [x] 4.5 Lokalnie linia Fatal z ramkami
+- [x] 4.5 Lokalnie linia Fatal z ramkami — fd5232a
 - [ ] 4.6 Lokalnie SSR z przyczyną HTTP 0 i req= w konsoli przeglądarki
 
 ### Phase 5: „Wylogowany” jako sygnał
 
 #### Automated
 
-- [ ] 5.1 Testy jednostkowe i e2e API przechodzą
-- [ ] 5.2 Lint i build API przechodzą
-- [ ] 5.3 Testy frontu przechodzą
-- [ ] 5.4 Build i e2e przeglądarki przechodzą
+- [x] 5.1 Testy jednostkowe i e2e API przechodzą
+- [x] 5.2 Lint i build API przechodzą
+- [x] 5.3 Testy frontu przechodzą
+- [x] 5.4 Build i e2e przeglądarki przechodzą
 
 #### Manual
 
-- [ ] 5.5 Lokalnie podmienione ciasteczko daje linię session_unknown bez wartości ciasteczka
-- [ ] 5.6 Lokalnie zablokowane ciasteczka dają nowy komunikat i raport VerifyLink
+- [x] 5.5 Lokalnie podmienione ciasteczko daje linię session_unknown bez wartości ciasteczka
+- [x] 5.6 Lokalnie zablokowane ciasteczka dają nowy komunikat i raport VerifyLink
 
 ### Phase 6: Domenowe odmowy z kodem
 

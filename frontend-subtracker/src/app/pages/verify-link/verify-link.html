@@ -9,6 +9,12 @@
       Ten link jest nieprawidłowy, wygasł albo został już użyty.
     </p>
     <p><a routerLink="/sign-in">Poproś o nowy link</a></p>
+  } @else if (state() === 'cookieRejected') {
+    <p class="st-notice st-notice--error" role="alert">
+      Nie udało się zalogować: przeglądarka nie zapisała ciasteczka sesji. Sprawdź, czy ciasteczka
+      dla tej strony nie są blokowane, i poproś o nowy link.
+    </p>
+    <p><a routerLink="/sign-in">Poproś o nowy link</a></p>
   } @else if (state() === 'blocked') {
     <p class="st-notice st-notice--error" role="alert">
       Konto zostało zablokowane.

@@ -33,6 +33,8 @@ import { adminGuard, authGuard, guestGuard } from './auth.guard';
 //   subtracker_session pair to GET /auth/session, and without that cookie (or without a request at
 //   all, as in prerendering) it does not ask the API.
 // - An API error or timeout is reported (ErrorReporter) under the guard's name; an answer is not.
+//   A 401 counts as an error: GET /auth/session never gives one by contract (L-N10), so the guard
+//   marks it `unexpected401` for the reporter.
 // Only the HTTP boundary is replaced; AuthService and Router are the real ones.
 
 const SESSION_URL = `${environment.apiUrl}/auth/session`;
@@ -117,6 +119,15 @@ function expectSessionRequest(): TestRequest {
 
 function failWithServerError(request: TestRequest): void {
   request.flush('Internal Server Error', { status: 500, statusText: 'Internal Server Error' });
+}
+
+// GET /auth/session never answers 401 by contract (a signed-out visitor gets `user: null`), so
+// a 401 is a fault, reported like any other error (L-N10).
+function failWithUnauthorized(request: TestRequest): void {
+  request.flush(
+    { statusCode: 401, message: 'Unauthorized' },
+    { status: 401, statusText: 'Unauthorized' },
+  );
 }
 
 function failWithNetworkError(request: TestRequest): void {
@@ -230,6 +241,7 @@ describe.each<Platform>(['server', 'browser'])(
 
       it.each([
         ['an HTTP error', failWithServerError],
+        ['an unexpected 401', failWithUnauthorized],
         ['a network error', failWithNetworkError],
       ])('lets the visitor in after %s', (_case, fail) => {
         setup(platform, cookieHeader);
@@ -239,7 +251,9 @@ describe.each<Platform>(['server', 'browser'])(
 
         expectAllowed(decision);
         expect(report).toHaveBeenCalledTimes(1);
-        expect(report).toHaveBeenCalledWith('guestGuard', expect.anything());
+        expect(report).toHaveBeenCalledWith('guestGuard', expect.anything(), {
+          unexpected401: true,
+        });
       });
 
       it('lets the visitor in when the API does not answer within 3 s', () => {
@@ -255,7 +269,9 @@ describe.each<Platform>(['server', 'browser'])(
         expectAllowed(decision);
         expect(request.cancelled).toBe(true);
         expect(report).toHaveBeenCalledTimes(1);
-        expect(report).toHaveBeenCalledWith('guestGuard', expect.anything());
+        expect(report).toHaveBeenCalledWith('guestGuard', expect.anything(), {
+          unexpected401: true,
+        });
       });
     });
 
@@ -281,6 +297,7 @@ describe.each<Platform>(['server', 'browser'])(
 
       it.each([
         ['an HTTP error', failWithServerError],
+        ['an unexpected 401', failWithUnauthorized],
         ['a network error', failWithNetworkError],
       ])('shows /unavailable without changing the address after %s', (_case, fail) => {
         setup(platform, cookieHeader);
@@ -290,7 +307,9 @@ describe.each<Platform>(['server', 'browser'])(
 
         expectUnavailable(decision);
         expect(report).toHaveBeenCalledTimes(1);
-        expect(report).toHaveBeenCalledWith('authGuard', expect.anything());
+        expect(report).toHaveBeenCalledWith('authGuard', expect.anything(), {
+          unexpected401: true,
+        });
       });
 
       it('shows /unavailable when the API does not answer within 10 s', () => {
@@ -306,7 +325,9 @@ describe.each<Platform>(['server', 'browser'])(
         expectUnavailable(decision);
         expect(request.cancelled).toBe(true);
         expect(report).toHaveBeenCalledTimes(1);
-        expect(report).toHaveBeenCalledWith('authGuard', expect.anything());
+        expect(report).toHaveBeenCalledWith('authGuard', expect.anything(), {
+          unexpected401: true,
+        });
       });
     });
   },
@@ -367,7 +388,7 @@ describe('adminGuard', () => {
 
       expectUnavailable(decision);
       expect(report).toHaveBeenCalledTimes(1);
-      expect(report).toHaveBeenCalledWith('adminGuard', expect.anything());
+      expect(report).toHaveBeenCalledWith('adminGuard', expect.anything(), { unexpected401: true });
     });
   });
 });

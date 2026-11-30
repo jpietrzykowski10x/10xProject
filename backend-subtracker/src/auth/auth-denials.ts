@@ -25,3 +25,7 @@ export type SessionRejection =
   | 'session_revoked'
   | 'session_expired'
   | 'session_inactive';
+
+// The 403 account_blocked of register and request-link (with `account=`): a blocked owner who keeps
+// trying to sign in, worth seeing next to the admin's block.
+export const SIGNIN_ACCOUNT_BLOCKED_DENIAL = 'signin_account_blocked';
