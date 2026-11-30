@@ -22,7 +22,7 @@ export interface HealthStatus {
   // The deployed commit SHA from .deploy-info, or `dev`; also in the 503 answer. Never the backup
   // path that file also holds.
   version: string;
-  // Per job only ok/stale/failed, no dates or counters: the endpoint is public. Absent when the
+  // Per job only ok/stale/failed/unalerted, no dates or counters: the endpoint is public. Absent when the
   // database is down or the job register cannot be read.
   jobs?: Record<JobName, JobHealth>;
 }

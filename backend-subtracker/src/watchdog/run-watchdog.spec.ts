@@ -173,6 +173,23 @@ describe('runWatchdog', () => {
     expect(run.mails).toEqual([]);
   });
 
+  it('alerts about a job whose alert from the API did not arrive on its third failed check', async () => {
+    const run = fake({
+      api: apiAnswer({ ...ALL_OK, 'subscription-lifecycle': 'unalerted' }),
+      frontend: { status: 200 },
+      state: { jobs: DOWN_TWICE },
+    });
+
+    await runWatchdog(CONFIG, run.deps);
+
+    expect(run.mails.map((mail) => mail.subject)).toEqual([
+      'SubTracker: zadanie cykliczne się nie udało, a alarm z API nie dotarł',
+    ]);
+    expect(run.mails[0].text).toContain(
+      'przebieg subscription-lifecycle się nie udał, a alarm z API nie dotarł; szczegóły w job_run i err.log',
+    );
+  });
+
   it('counts a 200 from /health without a readable jobs field as a jobs failure', async () => {
     const run = fake({
       api: { status: 200, json: { status: 'ok', db: 'ok' } },
@@ -294,6 +311,38 @@ describe('jobsProblemOf', () => {
     expect(
       jobsProblemOf({ jobs: { ...ALL_OK, 'auth-cleanup': 'failed' } }),
     ).toBeUndefined();
+  });
+
+  it('lists the unalerted jobs', () => {
+    expect(
+      jobsProblemOf({
+        jobs: {
+          ...ALL_OK,
+          'auth-cleanup': 'failed',
+          'trial-reminder': 'unalerted',
+        },
+      }),
+    ).toEqual({ kind: 'unalerted', jobs: ['trial-reminder'] });
+  });
+
+  it('puts stale jobs before unalerted ones', () => {
+    expect(
+      jobsProblemOf({
+        jobs: {
+          ...ALL_OK,
+          'auth-cleanup': 'stale',
+          'trial-reminder': 'unalerted',
+        },
+      }),
+    ).toEqual({ kind: 'stale', jobs: ['auth-cleanup'] });
+  });
+
+  it('puts an unreadable jobs field before an unalerted job', () => {
+    expect(
+      jobsProblemOf({
+        jobs: { 'trial-reminder': 'unalerted', 'auth-cleanup': 'ok' },
+      }),
+    ).toEqual({ kind: 'unreadable' });
   });
 
   it('lists the stale jobs', () => {

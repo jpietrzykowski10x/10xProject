@@ -85,8 +85,14 @@ export class JobRunService implements BeforeApplicationShutdown {
     try {
       const report = await run();
       counters = report.counters;
-      outcome = report.partial === true ? 'partial' : 'success';
-      lost = report.lost === true;
+      if (report.failed !== undefined) {
+        // The job ran to its end but did none of its work: failed, with its counters.
+        outcome = 'failed';
+        failure = report.failed.slice(0, JOB_FAILURE_MAX_LENGTH);
+      } else {
+        outcome = report.partial === true ? 'partial' : 'success';
+        lost = report.lost === true;
+      }
     } catch (error) {
       // The step and the code only in the register and the mail: the message can quote the
       // parameters of a failed query. The log also gets the stack.
@@ -96,7 +102,8 @@ export class JobRunService implements BeforeApplicationShutdown {
     }
     const finishedAt = new Date();
 
-    await this.recordFinish(id, {
+    // A run that needs an alert starts as not alerted; the alert's acceptance flips it to true.
+    const finishedId = await this.recordFinish(id, {
       job,
       trigger,
       startedAt,
@@ -104,6 +111,7 @@ export class JobRunService implements BeforeApplicationShutdown {
       outcome,
       counters,
       failure,
+      alertSent: outcome === 'success' ? null : false,
     });
 
     // The day the run worked for (its start in APP_TIME_ZONE): what the jobs compare their dates
@@ -114,10 +122,13 @@ export class JobRunService implements BeforeApplicationShutdown {
       countersText(counters);
     // On a background in a terminal only (highlight): green for success, red otherwise.
     if (outcome === 'failed') {
-      this.logger.error(
-        highlight(`${summary} (${failure ?? ''})`, 'failure'),
-        stack,
-      );
+      const line = highlight(`${summary} (${failure ?? ''})`, 'failure');
+      // No stack for a run that reported its failure instead of throwing.
+      if (stack === undefined) {
+        this.logger.error(line);
+      } else {
+        this.logger.error(line, stack);
+      }
     } else if (outcome === 'partial') {
       // error, not warn: a partial run goes to err.log next to the failures (J13).
       this.logger.error(highlight(summary, 'failure'));
@@ -126,18 +137,26 @@ export class JobRunService implements BeforeApplicationShutdown {
     }
 
     if (outcome !== 'success') {
-      // notifyOperator never rejects.
-      const alert = this.mail.notifyOperator(
-        jobRunAlert({
-          job,
-          trigger,
-          outcome,
-          day,
-          counters,
-          failure,
-          lost,
-        }),
-      );
+      // Neither notifyOperator nor recordAlertSent rejects. Only an accepted alert is recorded:
+      // a lost one stays alert_sent = false, which /health reports as `unalerted`.
+      const alert = this.mail
+        .notifyOperator(
+          jobRunAlert({
+            job,
+            trigger,
+            outcome,
+            day,
+            counters,
+            failure,
+            lost,
+          }),
+        )
+        .then(async (sent) => {
+          if (sent) {
+            await this.recordAlertSent(finishedId, job);
+          }
+          return sent;
+        });
       if (trigger === 'startup') {
         // The startup runs are awaited before the app listens, and SMTP can take up to three
         // 30 s timeouts: longer than the deploy health-check, whose failure restores the database
@@ -174,6 +193,7 @@ export class JobRunService implements BeforeApplicationShutdown {
           outcome: 'skipped',
           counters: null,
           failure: null,
+          alertSent: null,
         }),
       );
     } catch (error) {
@@ -183,7 +203,9 @@ export class JobRunService implements BeforeApplicationShutdown {
     }
   }
 
-  // The latest run of each job that ran (any outcome but `skipped`); a job without one is absent.
+  // The latest run of each job that ran (any outcome but `skipped`), with whether its alert was
+  // accepted and when the latest cron run and the earliest run of the job ended; a job without a
+  // run is absent. All three queries use the (job, started_at) index.
   async latestFinished(): Promise<Map<JobName, LatestJobRun>> {
     const latest = new Map<JobName, LatestJobRun>();
     for (const job of JOB_NAMES) {
@@ -191,9 +213,26 @@ export class JobRunService implements BeforeApplicationShutdown {
         where: { job, outcome: In(RAN_OUTCOMES) },
         order: { startedAt: 'DESC' },
       });
-      if (row?.finishedAt != null && row.outcome !== null) {
-        latest.set(job, { finishedAt: row.finishedAt, outcome: row.outcome });
+      if (row?.finishedAt == null || row.outcome === null) {
+        continue;
       }
+      const [lastCron, first] = await Promise.all([
+        this.runs.findOne({
+          where: { job, trigger: 'cron', outcome: In(RAN_OUTCOMES) },
+          order: { startedAt: 'DESC' },
+        }),
+        this.runs.findOne({
+          where: { job, outcome: In(RAN_OUTCOMES) },
+          order: { startedAt: 'ASC' },
+        }),
+      ]);
+      latest.set(job, {
+        finishedAt: row.finishedAt,
+        outcome: row.outcome,
+        alertSent: row.alertSent,
+        lastCronFinishedAt: lastCron?.finishedAt ?? null,
+        firstFinishedAt: first?.finishedAt ?? null,
+      });
     }
     return latest;
   }
@@ -216,6 +255,7 @@ export class JobRunService implements BeforeApplicationShutdown {
           outcome: null,
           counters: null,
           failure: null,
+          alertSent: null,
         }),
       );
       id = row.id;
@@ -238,27 +278,49 @@ export class JobRunService implements BeforeApplicationShutdown {
     return id;
   }
 
+  // Completes the started row, or writes the whole row when the start could not be written.
+  // Returns the row's id, or undefined when no row could be written.
   private async recordFinish(
     id: string | undefined,
     row: Omit<JobRun, 'id'>,
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     try {
       if (id === undefined) {
-        await this.runs.save(this.runs.create(row));
-      } else {
-        await this.runs.update(
-          { id },
-          {
-            finishedAt: row.finishedAt,
-            outcome: row.outcome,
-            counters: row.counters,
-            failure: row.failure,
-          },
-        );
+        return (await this.runs.save(this.runs.create(row))).id;
       }
+      await this.runs.update(
+        { id },
+        {
+          finishedAt: row.finishedAt,
+          outcome: row.outcome,
+          counters: row.counters,
+          failure: row.failure,
+          alertSent: row.alertSent,
+        },
+      );
+      return id;
     } catch (error) {
       this.logger.error(
         `Recording the end of the ${row.job} run failed (code: ${failureCodeOf(error)})`,
+      );
+      // The started row (if any) is still there; an accepted alert may yet be recorded on it.
+      return id;
+    }
+  }
+
+  // Marks the run's alert as accepted by the mail server. Without a row there is nothing to mark.
+  private async recordAlertSent(
+    id: string | undefined,
+    job: JobName,
+  ): Promise<void> {
+    if (id === undefined) {
+      return;
+    }
+    try {
+      await this.runs.update({ id }, { alertSent: true });
+    } catch (error) {
+      this.logger.error(
+        `Recording the alert of the ${job} run failed (code: ${failureCodeOf(error)})`,
       );
     }
   }

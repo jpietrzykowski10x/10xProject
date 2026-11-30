@@ -1,8 +1,10 @@
 import { BillingCycle } from './subscription.types.js';
+import type { TrialReminderRunResult } from './services/trial-reminder.service.js';
 import {
   TRIAL_REMINDER_DAYS_BEFORE,
   type TrialReminderItem,
   trialReminderMail,
+  trialReminderReport,
   trialReminderWindow,
 } from './trial-reminder.js';
 
@@ -124,5 +126,67 @@ describe('trialReminderMail', () => {
 
   it('refuses an empty list', () => {
     expect(() => mailFor([])).toThrow();
+  });
+});
+
+describe('trialReminderReport', () => {
+  function result(
+    overrides: Partial<TrialReminderRunResult> = {},
+  ): TrialReminderRunResult {
+    return {
+      usersNotified: 0,
+      remindersSent: 0,
+      usersSkipped: 0,
+      usersFailed: 0,
+      remindersLost: 0,
+      ...overrides,
+    };
+  }
+
+  it('reports a run without failures as a plain success with its counters', () => {
+    const counters = result({ usersNotified: 2, remindersSent: 3 });
+
+    expect(trialReminderReport(counters)).toEqual({
+      counters,
+      partial: false,
+      lost: false,
+    });
+  });
+
+  it('counts skipped users as no failure, also when nobody was notified', () => {
+    expect(trialReminderReport(result({ usersSkipped: 2 }))).toEqual({
+      counters: result({ usersSkipped: 2 }),
+      partial: false,
+      lost: false,
+    });
+  });
+
+  it('reports a run in which some users were notified and some failed as partial', () => {
+    const report = trialReminderReport(
+      result({ usersNotified: 1, remindersSent: 1, usersFailed: 2 }),
+    );
+
+    expect(report.partial).toBe(true);
+    expect(report.failed).toBeUndefined();
+  });
+
+  it('reports a run in which every user failed as failed, keeping the counters', () => {
+    const counters = result({ usersFailed: 3, usersSkipped: 1 });
+
+    expect(trialReminderReport(counters)).toEqual({
+      counters,
+      partial: true,
+      lost: false,
+      failed: 'send: all_users_failed',
+    });
+  });
+
+  it('marks lost reminders as partial and lost', () => {
+    const report = trialReminderReport(
+      result({ usersNotified: 1, remindersSent: 1, remindersLost: 1 }),
+    );
+
+    expect(report).toMatchObject({ partial: true, lost: true });
+    expect(report.failed).toBeUndefined();
   });
 });

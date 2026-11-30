@@ -17,29 +17,40 @@ export interface WatchdogMailInput {
   failures: number;
   firstFailureAt: string | undefined;
   now: Date;
-  // The `jobs` target only: which jobs are stale, or that /health did not report them at all.
+  // The `jobs` target only: which jobs are stale or failed without the API's alert, or that /health
+  // did not report them at all.
   jobs?: JobsProblem;
   // The `api` target only: the API answered, but /health reports the database as down.
   databaseDown?: boolean;
 }
 
 export type JobsProblem =
-  { kind: 'stale'; jobs: string[] } | { kind: 'unreadable' };
+  | { kind: 'stale'; jobs: string[] }
+  | { kind: 'unalerted'; jobs: string[] }
+  | { kind: 'unreadable' };
 
 const TARGET_NAMES: Record<Exclude<WatchdogTarget, 'jobs'>, string> = {
   api: 'API',
   frontend: 'Frontend',
 };
 
+function jobsSubjectOf(problem: JobsProblem | undefined): string {
+  switch (problem?.kind) {
+    case 'unreadable':
+      return 'stan zadań cyklicznych nieczytelny';
+    case 'unalerted':
+      return 'zadanie cykliczne się nie udało, a alarm z API nie dotarł';
+    default:
+      return `zadanie cykliczne nie ruszyło od ${JOB_STALE_AFTER_HOURS} h`;
+  }
+}
+
 function subjectOf(input: WatchdogMailInput): string {
   if (input.target === 'jobs') {
     if (input.action === 'recovered') {
       return 'SubTracker: zadania cykliczne działają ponownie';
     }
-    const problem =
-      input.jobs?.kind === 'unreadable'
-        ? 'stan zadań cyklicznych nieczytelny'
-        : `zadanie cykliczne nie ruszyło od ${JOB_STALE_AFTER_HOURS} h`;
+    const problem = jobsSubjectOf(input.jobs);
     return `SubTracker: ${input.action === 'remind-down' ? 'nadal ' : ''}${problem}`;
   }
   const name = TARGET_NAMES[input.target];
@@ -74,10 +85,21 @@ function timeOf(iso: string | undefined): string {
     : `${new Date(at).toLocaleString('pl-PL', { timeZone: APP_TIME_ZONE })} (${APP_TIME_ZONE})`;
 }
 
-function jobsLine(problem: JobsProblem): string {
-  return problem.kind === 'unreadable'
-    ? 'stan zadań: /health nie zwrócił poprawnego pola jobs'
-    : `zadania bez przebiegu od ${JOB_STALE_AFTER_HOURS} h: ${problem.jobs.join(', ')}`;
+// One line per unalerted job, one line otherwise.
+function jobsLines(problem: JobsProblem): string[] {
+  switch (problem.kind) {
+    case 'unreadable':
+      return ['stan zadań: /health nie zwrócił poprawnego pola jobs'];
+    case 'stale':
+      return [
+        `zadania bez przebiegu od ${JOB_STALE_AFTER_HOURS} h: ${problem.jobs.join(', ')}`,
+      ];
+    case 'unalerted':
+      return problem.jobs.map(
+        (job) =>
+          `przebieg ${job} się nie udał, a alarm z API nie dotarł; szczegóły w job_run i err.log`,
+      );
+  }
 }
 
 // The operator mail of the watchdog: the target, the failure count and when the failure started.
@@ -90,7 +112,7 @@ export function watchdogMail(input: WatchdogMailInput): MailContent {
     `teraz: ${timeOf(input.now.toISOString())}`,
   ];
   if (input.jobs !== undefined && input.action !== 'recovered') {
-    lines.push(jobsLine(input.jobs));
+    lines.push(...jobsLines(input.jobs));
   }
   if (input.databaseDown === true && input.action !== 'recovered') {
     lines.push(

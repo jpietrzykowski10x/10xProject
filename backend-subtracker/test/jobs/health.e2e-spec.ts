@@ -1,31 +1,48 @@
+import { Logger } from '@nestjs/common';
+import { AuthCleanupScheduler } from '../../src/auth/auth-cleanup.scheduler.js';
 import { JOB_NAMES } from '../../src/jobs/job-run.types.js';
+import { MailService } from '../../src/mail/services/mail.service.js';
+import { SubscriptionLifecycleService } from '../../src/subscriptions/services/subscription-lifecycle.service.js';
+import { SubscriptionLifecycleScheduler } from '../../src/subscriptions/subscription-lifecycle.scheduler.js';
+import { TrialReminderScheduler } from '../../src/subscriptions/trial-reminder.scheduler.js';
 import { createE2eApp } from '../support/e2e-app.js';
 
-// Shifts every job_run row by this many hours: -27 ages them past the stale threshold of 26 h,
-// +27 puts them back.
+// Shifts the job_run rows (all of them, or those of one trigger) by this many hours: -27 ages them
+// past the stale threshold of 26 h, +27 puts them back.
 async function shiftRuns(
   query: (sql: string, parameters: unknown[]) => Promise<unknown>,
   hours: number,
+  trigger?: 'cron',
 ): Promise<void> {
   await query(
     `UPDATE job_run
         SET started_at = started_at + make_interval(hours => $1),
-            finished_at = finished_at + make_interval(hours => $1)`,
-    [hours],
+            finished_at = finished_at + make_interval(hours => $1)
+      WHERE $2::text IS NULL OR trigger = $2`,
+    [hours, trigger ?? null],
   );
 }
 
 describe('Health — job state (e2e)', () => {
   // Runs against the database from .env (locally the dev database, in CI the C.UTF-8 database of
   // the backend-e2e job). The file creates no accounts; job_run rows of other files and runs stay
-  // where they are, apart from the reversible shift in the stale test.
+  // where they are, apart from the reversible shifts in the stale tests.
   const e2e = createE2eApp({ addressPrefix: 'e2e-health-jobs-' });
   const { http } = e2e;
+  const query = (sql: string, parameters: unknown[]) =>
+    e2e.dataSource.query(sql, parameters);
+
+  const jobsOf = async () =>
+    ((await http().get('/health').expect(200)).body as { jobs: unknown }).jobs;
 
   beforeAll(async () => {
     // start() awaits the startup runs of the lifecycle job and the cleanup, and waits for the
-    // background startup run of the trial reminders: each job has a fresh finished run.
+    // background startup run of the trial reminders: each job has a fresh finished run. A cron
+    // run of each job as well, so an old cron row of an earlier local run cannot make a job stale.
     await e2e.start();
+    await e2e.app.get(SubscriptionLifecycleScheduler).daily();
+    await e2e.app.get(AuthCleanupScheduler).daily();
+    await e2e.app.get(TrialReminderScheduler).daily();
   });
 
   afterAll(async () => {
@@ -48,8 +65,6 @@ describe('Health — job state (e2e)', () => {
   // an earlier file or run, and it must age too. Shifting back afterwards leaves the register as
   // it was; e2e files run one after another, so no run starts in between.
   it('reports every job as stale when its latest finished run ended 27 h ago', async () => {
-    const query = (sql: string, parameters: unknown[]) =>
-      e2e.dataSource.query(sql, parameters);
     await shiftRuns(query, -27);
     try {
       const response = await http().get('/health').expect(200);
@@ -63,5 +78,79 @@ describe('Health — job state (e2e)', () => {
     } finally {
       await shiftRuns(query, 27);
     }
+  });
+
+  // J-N7: restarts alone (fresh startup runs) must not hide a cron that stopped.
+  it('reports every job as stale when only its cron runs ended 27 h ago', async () => {
+    await shiftRuns(query, -27, 'cron');
+    try {
+      expect(await jobsOf()).toEqual(
+        Object.fromEntries(JOB_NAMES.map((job) => [job, 'stale'])),
+      );
+    } finally {
+      await shiftRuns(query, 27, 'cron');
+    }
+  });
+
+  // J-N1: a failed run whose alert did not reach the mail server is `unalerted`, one whose alert
+  // did is `failed`. The last run of the describe succeeds, so the job ends up ok.
+  describe('a failed lifecycle run', () => {
+    let logOutput: ReturnType<typeof vi.spyOn>[];
+
+    beforeEach(() => {
+      logOutput = [
+        vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined),
+        vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined),
+      ];
+    });
+
+    afterEach(() => {
+      for (const spy of logOutput) {
+        spy.mockRestore();
+      }
+    });
+
+    afterAll(async () => {
+      await e2e.app.get(SubscriptionLifecycleScheduler).daily();
+      expect((await jobsOf()) as Record<string, string>).toMatchObject({
+        'subscription-lifecycle': 'ok',
+      });
+    });
+
+    async function failLifecycleRun(alertAccepted: boolean): Promise<void> {
+      const advance = vi
+        .spyOn(e2e.app.get(SubscriptionLifecycleService), 'advance')
+        .mockRejectedValueOnce(new Error('forced lifecycle failure'));
+      const notify = vi
+        .spyOn(e2e.app.get(MailService), 'notifyOperator')
+        .mockResolvedValueOnce(alertAccepted);
+      try {
+        await e2e.app.get(SubscriptionLifecycleScheduler).daily();
+        expect(notify).toHaveBeenCalledOnce();
+      } finally {
+        advance.mockRestore();
+        notify.mockRestore();
+      }
+    }
+
+    it('reports the job as unalerted when its alert was not accepted', async () => {
+      await failLifecycleRun(false);
+
+      expect(await jobsOf()).toEqual({
+        'subscription-lifecycle': 'unalerted',
+        'auth-cleanup': 'ok',
+        'trial-reminder': 'ok',
+      });
+    });
+
+    it('reports the job as failed when its alert was accepted', async () => {
+      await failLifecycleRun(true);
+
+      expect(await jobsOf()).toEqual({
+        'subscription-lifecycle': 'failed',
+        'auth-cleanup': 'ok',
+        'trial-reminder': 'ok',
+      });
+    });
   });
 });

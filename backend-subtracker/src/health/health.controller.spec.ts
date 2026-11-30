@@ -46,8 +46,26 @@ describe('HealthController', () => {
     const finishedAt = new Date();
     latestFinished.mockResolvedValue(
       new Map<JobName, LatestJobRun>([
-        ['subscription-lifecycle', { finishedAt, outcome: 'success' }],
-        ['auth-cleanup', { finishedAt, outcome: 'failed' }],
+        [
+          'subscription-lifecycle',
+          {
+            finishedAt,
+            outcome: 'success',
+            alertSent: null,
+            lastCronFinishedAt: finishedAt,
+            firstFinishedAt: finishedAt,
+          },
+        ],
+        [
+          'auth-cleanup',
+          {
+            finishedAt,
+            outcome: 'failed',
+            alertSent: true,
+            lastCronFinishedAt: finishedAt,
+            firstFinishedAt: finishedAt,
+          },
+        ],
       ]),
     );
 

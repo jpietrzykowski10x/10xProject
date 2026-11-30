@@ -51,6 +51,44 @@ describe('watchdogMail', () => {
     expect(unreadable.text).toContain('nie zwrócił poprawnego pola jobs');
   });
 
+  it('names each job whose alert from the API did not arrive', () => {
+    const mail = watchdogMail({
+      target: 'jobs',
+      action: 'alert-down',
+      failures: 3,
+      firstFailureAt: FIRST,
+      now: NOW,
+      jobs: {
+        kind: 'unalerted',
+        jobs: ['subscription-lifecycle', 'trial-reminder'],
+      },
+    });
+    const reminder = watchdogMail({
+      target: 'jobs',
+      action: 'remind-down',
+      failures: 150,
+      firstFailureAt: FIRST,
+      now: NOW,
+      jobs: { kind: 'unalerted', jobs: ['trial-reminder'] },
+    });
+
+    expect(mail.subject).toBe(
+      'SubTracker: zadanie cykliczne się nie udało, a alarm z API nie dotarł',
+    );
+    for (const job of ['subscription-lifecycle', 'trial-reminder']) {
+      expect(mail.text).toContain(
+        `przebieg ${job} się nie udał, a alarm z API nie dotarł; szczegóły w job_run i err.log`,
+      );
+    }
+    // One line per job in the HTML too.
+    expect(mail.html).toContain(
+      'nie dotarł; szczegóły w job_run i err.log<br>przebieg trial-reminder',
+    );
+    expect(reminder.subject).toBe(
+      'SubTracker: nadal zadanie cykliczne się nie udało, a alarm z API nie dotarł',
+    );
+  });
+
   it.each([
     ['alert-down', 'SubTracker: API bez bazy danych', true],
     ['remind-down', 'SubTracker: API nadal bez bazy danych', true],

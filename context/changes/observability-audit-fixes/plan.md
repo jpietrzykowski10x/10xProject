@@ -747,27 +747,27 @@ Dokumenty opisują nowe zachowanie, a punkt 8 audytu zostaje zapisany w backlogu
 
 #### Automated
 
-- [x] 1.1 Testy jednostkowe API przechodzą
-- [x] 1.2 Testy e2e API przechodzą, w tym nowy test alarmów ścieżki żądania
-- [x] 1.3 Lint i build API przechodzą
-- [x] 1.4 shared/ nie importuje modułów funkcji
+- [x] 1.1 Testy jednostkowe API przechodzą — 920919c
+- [x] 1.2 Testy e2e API przechodzą, w tym nowy test alarmów ścieżki żądania — 920919c
+- [x] 1.3 Lint i build API przechodzą — 920919c
+- [x] 1.4 shared/ nie importuje modułów funkcji — 920919c
 
 #### Manual
 
-- [x] 1.5 Lokalnie seria 500 daje jeden alarm bez danych osobowych i podsumowanie tylko przy kolejnych błędach
+- [x] 1.5 Lokalnie seria 500 daje jeden alarm bez danych osobowych i podsumowanie tylko przy kolejnych błędach — 920919c
 
 ### Phase 2: Potwierdzony alarm jobów
 
 #### Automated
 
-- [ ] 2.1 Migracja wygenerowana i zastosowana na subtracker-db, bez dalszych różnic
-- [ ] 2.2 Testy jednostkowe i e2e API przechodzą
-- [ ] 2.3 Lint i build API przechodzą
+- [x] 2.1 Migracja wygenerowana i zastosowana na subtracker-db, bez dalszych różnic
+- [x] 2.2 Testy jednostkowe i e2e API przechodzą
+- [x] 2.3 Lint i build API przechodzą
 
 #### Manual
 
-- [ ] 2.4 Przegląd pliku migracji
-- [ ] 2.5 Lokalnie zgubiony alarm daje unalerted i mail watchdoga
+- [x] 2.4 Przegląd pliku migracji
+- [x] 2.5 Lokalnie zgubiony alarm daje unalerted i mail watchdoga
 
 ### Phase 3: Watchdog odporny na siebie
 

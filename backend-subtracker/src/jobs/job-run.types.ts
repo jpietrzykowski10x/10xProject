@@ -18,11 +18,14 @@ export type JobAlertOutcome = Extract<JobOutcome, 'partial' | 'failed'>;
 
 // What a job's run returns to JobRunService.track: the numbers of its service's result. lost: part
 // of the work of a partial run will not be retried (e.g. a reminder whose marker could not be
-// released), so the alert does not promise a retry.
+// released), so the alert does not promise a retry. failed: the run did none of its work although
+// it did not throw (e.g. every user's reminder failed), as `<step>: <code>` like job_run.failure;
+// it makes the run `failed` and keeps the counters.
 export interface JobRunReport {
   counters: Record<string, number>;
   partial?: boolean;
   lost?: boolean;
+  failed?: string;
 }
 
 // The failure of a named step of a job (e.g. roll_billing_dates). JobRunService.track records it
@@ -54,10 +57,15 @@ export async function inStep<T>(
 // The longest job_run.failure (varchar(200)).
 export const JOB_FAILURE_MAX_LENGTH = 200;
 
-// The latest run of a job that ended with something other than `skipped`.
+// The latest run of a job that ended with something other than `skipped`, plus what /health needs
+// besides it: whether its alert was accepted (job_run.alert_sent), and when the latest cron run and
+// the earliest finished run of the job ended (null when there is none), to spot a stopped cron.
 export interface LatestJobRun {
   finishedAt: Date;
   outcome: JobOutcome;
+  alertSent: boolean | null;
+  lastCronFinishedAt: Date | null;
+  firstFinishedAt: Date | null;
 }
 
 // Rows of runs started longer ago than this are deleted when a run of the same job starts.

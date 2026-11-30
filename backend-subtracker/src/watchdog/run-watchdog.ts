@@ -97,11 +97,17 @@ export function parseWatchdogState(raw: unknown): WatchdogState {
   return state;
 }
 
-const JOB_HEALTH_VALUES: readonly JobHealth[] = ['ok', 'stale', 'failed'];
+const JOB_HEALTH_VALUES: readonly JobHealth[] = [
+  'ok',
+  'stale',
+  'failed',
+  'unalerted',
+];
 
 // What /health says about the jobs: undefined when all is well. A `failed` job is not a problem
-// here, the API mails the operator about it itself. A missing or malformed `jobs` field is: /health
-// leaves it out when the job register cannot be read.
+// here, the API has mailed the operator about it itself; an `unalerted` one is, its alert did not
+// reach the mail server. So is a missing or malformed `jobs` field: /health leaves it out when the
+// job register cannot be read. Unreadable before stale before unalerted.
 export function jobsProblemOf(
   body: Record<string, unknown>,
 ): JobsProblem | undefined {
@@ -110,6 +116,7 @@ export function jobsProblemOf(
     return { kind: 'unreadable' };
   }
   const stale: string[] = [];
+  const unalerted: string[] = [];
   for (const job of JOB_NAMES) {
     const health = jobs[job];
     if (!JOB_HEALTH_VALUES.some((value) => value === health)) {
@@ -117,9 +124,16 @@ export function jobsProblemOf(
     }
     if (health === 'stale') {
       stale.push(job);
+    } else if (health === 'unalerted') {
+      unalerted.push(job);
     }
   }
-  return stale.length > 0 ? { kind: 'stale', jobs: stale } : undefined;
+  if (stale.length > 0) {
+    return { kind: 'stale', jobs: stale };
+  }
+  return unalerted.length > 0
+    ? { kind: 'unalerted', jobs: unalerted }
+    : undefined;
 }
 
 function is2xx(answer: HttpAnswer | undefined): answer is HttpAnswer {

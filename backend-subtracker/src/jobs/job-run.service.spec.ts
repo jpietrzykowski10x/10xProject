@@ -19,7 +19,8 @@ interface DeleteCriteria {
 }
 
 interface FindOneOptions {
-  where: { job: string };
+  where: { job: string; trigger?: string };
+  order: { startedAt: 'ASC' | 'DESC' };
 }
 
 const NOW = new Date('2026-11-22T10:00:00.000Z');
@@ -42,8 +43,9 @@ function setup() {
       Promise.resolve(null),
     ),
   };
-  const notifyOperator = vi.fn<(content: MailContent) => Promise<void>>(() =>
-    Promise.resolve(),
+  // true = the mail server accepted the alert.
+  const notifyOperator = vi.fn<(content: MailContent) => Promise<boolean>>(() =>
+    Promise.resolve(true),
   );
   const service = new JobRunService(
     runs as unknown as Repository<JobRun>,
@@ -90,6 +92,7 @@ describe('JobRunService', () => {
             outcome: null,
             counters: null,
             failure: null,
+            alertSent: null,
           },
         ]);
         return Promise.resolve({ counters: { trialsActivated: 2 } });
@@ -105,6 +108,7 @@ describe('JobRunService', () => {
           outcome: 'success',
           counters: { trialsActivated: 2 },
           failure: null,
+          alertSent: null,
         },
       );
       expect(notifyOperator).not.toHaveBeenCalled();
@@ -132,10 +136,24 @@ describe('JobRunService', () => {
         Promise.resolve({ counters, partial: true }),
       );
 
-      expect(runs.update).toHaveBeenCalledExactlyOnceWith(
+      expect(runs.update).toHaveBeenNthCalledWith(
+        1,
         { id: 'run-1' },
-        { finishedAt: NOW, outcome: 'partial', counters, failure: null },
+        {
+          finishedAt: NOW,
+          outcome: 'partial',
+          counters,
+          failure: null,
+          alertSent: false,
+        },
       );
+      // The accepted alert is recorded after the end of the run.
+      expect(runs.update).toHaveBeenNthCalledWith(
+        2,
+        { id: 'run-1' },
+        { alertSent: true },
+      );
+      expect(runs.update).toHaveBeenCalledTimes(2);
       // error, so the line goes to err.log (J13).
       expect(logError).toHaveBeenCalledExactlyOnceWith(
         'Job trial-reminder (cron) for 2026-11-22: partial in 0 ms, usersNotified=1, remindersSent=1, usersFailed=2',
@@ -151,10 +169,10 @@ describe('JobRunService', () => {
     });
 
     it('does not hold up a startup run for its alert, which alertsSent awaits', async () => {
-      const { service, notifyOperator } = setup();
-      let accept: () => void = () => undefined;
+      const { service, runs, notifyOperator } = setup();
+      let accept: (sent: boolean) => void = () => undefined;
       notifyOperator.mockReturnValueOnce(
-        new Promise<void>((resolve) => {
+        new Promise<boolean>((resolve) => {
           accept = resolve;
         }),
       );
@@ -180,10 +198,18 @@ describe('JobRunService', () => {
       expect(tracked).toBe(true);
       expect(notifyOperator).toHaveBeenCalledOnce();
       expect(sent).toBe(false);
+      // Only the end of the run so far: alert_sent stays false while the alert is on the way.
+      expect(runs.update).toHaveBeenCalledOnce();
+      expect(runs.update.mock.calls[0][1].alertSent).toBe(false);
 
-      accept();
+      accept(true);
       await waiting;
       expect(sent).toBe(true);
+      // alertsSent() also waits for recording the accepted alert.
+      expect(runs.update).toHaveBeenLastCalledWith(
+        { id: 'run-1' },
+        { alertSent: true },
+      );
     });
 
     it('waits for the alert of a cron run', async () => {
@@ -192,6 +218,7 @@ describe('JobRunService', () => {
       notifyOperator.mockImplementationOnce(async () => {
         await Promise.resolve();
         accepted = true;
+        return true;
       });
 
       await service.track('subscription-lifecycle', 'cron', () =>
@@ -233,13 +260,15 @@ describe('JobRunService', () => {
         ),
       ).resolves.toBeUndefined();
 
-      expect(runs.update).toHaveBeenCalledExactlyOnceWith(
+      expect(runs.update).toHaveBeenNthCalledWith(
+        1,
         { id: 'run-1' },
         {
           finishedAt: NOW,
           outcome: 'failed',
           counters: null,
           failure: 'roll_billing_dates: 57014',
+          alertSent: false,
         },
       );
       // The stack of the original error goes to the log as the second argument, without the
@@ -275,13 +304,15 @@ describe('JobRunService', () => {
         Promise.reject(error),
       );
 
-      expect(runs.update).toHaveBeenCalledExactlyOnceWith(
+      expect(runs.update).toHaveBeenNthCalledWith(
+        1,
         { id: 'run-1' },
         {
           finishedAt: NOW,
           outcome: 'failed',
           counters: null,
           failure: 'unknown: Error',
+          alertSent: false,
         },
       );
       expect(logError).toHaveBeenCalledExactlyOnceWith(
@@ -358,9 +389,116 @@ describe('JobRunService', () => {
           outcome: 'success',
           counters: { tokens: 3 },
           failure: null,
+          alertSent: null,
         },
       ]);
       expect(notifyOperator).not.toHaveBeenCalled();
+    });
+
+    it('leaves alert_sent false when the alert was not accepted', async () => {
+      const { service, runs, notifyOperator } = setup();
+      notifyOperator.mockResolvedValueOnce(false);
+
+      await service.track('subscription-lifecycle', 'cron', () =>
+        Promise.reject(new Error('job failed')),
+      );
+
+      expect(runs.update).toHaveBeenCalledOnce();
+      expect(runs.update.mock.calls[0][1].alertSent).toBe(false);
+    });
+
+    it('leaves alert_sent false when the background alert of a startup run was not accepted', async () => {
+      const { service, runs, notifyOperator } = setup();
+      notifyOperator.mockResolvedValueOnce(false);
+
+      await service.track('trial-reminder', 'startup', () =>
+        Promise.resolve({ counters: { usersFailed: 1 }, partial: true }),
+      );
+      await service.alertsSent();
+
+      expect(runs.update).toHaveBeenCalledOnce();
+      expect(runs.update.mock.calls[0][1].alertSent).toBe(false);
+    });
+
+    it('records the accepted alert on the row written at the end when the start could not be written', async () => {
+      const { service, runs } = setup();
+      runs.save.mockRejectedValueOnce(new Error('database down'));
+
+      await service.track('auth-cleanup', 'cron', () =>
+        Promise.reject(new Error('job failed')),
+      );
+
+      // The row saved at the end is run-1 (the failed start pushed nothing).
+      expect(runs.update).toHaveBeenCalledExactlyOnceWith(
+        { id: 'run-1' },
+        { alertSent: true },
+      );
+    });
+
+    it('only logs the code when recording the accepted alert fails', async () => {
+      const { service, runs, notifyOperator } = setup();
+      runs.update.mockResolvedValueOnce(undefined).mockRejectedValueOnce(
+        new QueryFailedError(
+          'UPDATE "job_run"',
+          [],
+          Object.assign(new Error('violated by jan@example.com'), {
+            code: '57014',
+          }),
+        ),
+      );
+
+      await expect(
+        service.track('auth-cleanup', 'cron', () =>
+          Promise.reject(new Error('job failed')),
+        ),
+      ).resolves.toBeUndefined();
+
+      expect(notifyOperator).toHaveBeenCalledOnce();
+      expect(logError).toHaveBeenCalledWith(
+        'Recording the alert of the auth-cleanup run failed (code: 57014)',
+      );
+      expect(JSON.stringify(logError.mock.calls)).not.toContain(
+        'jan@example.com',
+      );
+    });
+
+    it('records a run that reports its failure as failed with its counters and code, and mails the operator', async () => {
+      const { service, runs, notifyOperator } = setup();
+      const counters = {
+        usersNotified: 0,
+        remindersSent: 0,
+        usersSkipped: 0,
+        usersFailed: 3,
+        remindersLost: 0,
+      };
+
+      await service.track('trial-reminder', 'cron', () =>
+        Promise.resolve({
+          counters,
+          partial: true,
+          failed: 'send: all_users_failed',
+        }),
+      );
+
+      expect(runs.update).toHaveBeenNthCalledWith(
+        1,
+        { id: 'run-1' },
+        {
+          finishedAt: NOW,
+          outcome: 'failed',
+          counters,
+          failure: 'send: all_users_failed',
+          alertSent: false,
+        },
+      );
+      // Reported, not thrown: no stack.
+      expect(logError).toHaveBeenCalledExactlyOnceWith(
+        'Job trial-reminder (cron) for 2026-11-22: failed in 0 ms, usersNotified=0, remindersSent=0, usersSkipped=0, usersFailed=3, remindersLost=0 (send: all_users_failed)',
+      );
+      const mail = notifyOperator.mock.calls[0][0];
+      expect(mail.subject).toBe('SubTracker: zadanie trial-reminder — failed');
+      expect(mail.text).toContain('przyczyna: send: all_users_failed');
+      expect(mail.text).toContain('usersFailed=3');
     });
 
     it('neither rejects nor stops the job when the retention delete or the end write fails', async () => {
@@ -438,6 +576,7 @@ describe('JobRunService', () => {
           outcome: 'skipped',
           counters: null,
           failure: null,
+          alertSent: null,
         },
       ]);
     });
@@ -472,6 +611,7 @@ describe('JobRunService', () => {
                 outcome: 'failed',
                 counters: null,
                 failure: 'trial_to_active: 57014',
+                alertSent: false,
               } satisfies JobRun)
             : null,
         ),
@@ -480,9 +620,73 @@ describe('JobRunService', () => {
       const latest = await service.latestFinished();
 
       expect([...latest]).toEqual([
-        ['subscription-lifecycle', { finishedAt, outcome: 'failed' }],
+        [
+          'subscription-lifecycle',
+          {
+            finishedAt,
+            outcome: 'failed',
+            alertSent: false,
+            // The mock answers every query of the job with the same row.
+            lastCronFinishedAt: finishedAt,
+            firstFinishedAt: finishedAt,
+          },
+        ],
       ]);
-      expect(runs.findOne).toHaveBeenCalledTimes(3);
+      // One query per job, and two more for the job that has a run.
+      expect(runs.findOne).toHaveBeenCalledTimes(5);
+    });
+
+    it('adds when the latest cron run and the earliest run of the job ended', async () => {
+      const { service, runs } = setup();
+      const row = (trigger: 'startup' | 'cron', finishedAt: Date): JobRun => ({
+        id: `run-${trigger}-${finishedAt.toISOString()}`,
+        job: 'auth-cleanup',
+        trigger,
+        startedAt: finishedAt,
+        finishedAt,
+        outcome: 'success',
+        counters: {},
+        failure: null,
+        alertSent: null,
+      });
+      const latestAt = new Date('2026-11-22T09:00:00.000Z');
+      const cronAt = new Date('2026-11-20T23:05:00.000Z');
+      const firstAt = new Date('2026-09-01T23:05:00.000Z');
+      runs.findOne.mockImplementation(({ where, order }) => {
+        if (where.job !== 'auth-cleanup') {
+          return Promise.resolve(null);
+        }
+        if (where.trigger === 'cron') {
+          return Promise.resolve(row('cron', cronAt));
+        }
+        return Promise.resolve(
+          order.startedAt === 'ASC'
+            ? row('cron', firstAt)
+            : row('startup', latestAt),
+        );
+      });
+
+      const latest = await service.latestFinished();
+
+      expect(latest.get('auth-cleanup')).toEqual({
+        finishedAt: latestAt,
+        outcome: 'success',
+        alertSent: null,
+        lastCronFinishedAt: cronAt,
+        firstFinishedAt: firstAt,
+      });
+      const cronQuery = runs.findOne.mock.calls.find(
+        ([options]) => options.where.trigger === 'cron',
+      )?.[0] as unknown as {
+        where: { outcome: FindOperator<string[]> };
+        order: { startedAt: string };
+      };
+      expect(cronQuery.where.outcome.value).toEqual([
+        'success',
+        'partial',
+        'failed',
+      ]);
+      expect(cronQuery.order).toEqual({ startedAt: 'DESC' });
     });
 
     it('asks for runs that ran (not skipped), newest first', async () => {
