@@ -21,9 +21,11 @@ const CONFIG: WatchdogConfig = {
 };
 const API_URL = 'http://localhost:3000/health';
 const FRONTEND_URL = 'http://localhost:4000/';
-// 11:00 in Warsaw: minute 0, so a state that cannot be stored is mailed about.
+// 11:00 in Warsaw: not an hour of the mail about a state that cannot be stored.
 const NOW = new Date('2026-11-22T10:00:00.000Z');
 const BOOT_ID = 'boot-1';
+// 12:00 in Warsaw: minute 0 of an hour in which a state that cannot be stored is mailed about.
+const PERSIST_NOW = new Date('2026-11-22T11:00:00.000Z');
 
 const ALL_OK = {
   'subscription-lifecycle': 'ok',
@@ -554,8 +556,12 @@ describe('runWatchdog', () => {
   describe('a state that cannot be stored', () => {
     const readFailed: StateRead = { state: {}, ok: false, error: 'EACCES' };
 
-    it('mails the error code and the targets down in a run at minute < 5', async () => {
-      const run = fake({ frontend: { status: 502 }, read: readFailed });
+    it('mails the error code and the targets down in a run at minute < 5 of 0, 6, 12 or 18 h', async () => {
+      const run = fake({
+        now: PERSIST_NOW,
+        frontend: { status: 502 },
+        read: readFailed,
+      });
 
       await runWatchdog(CONFIG, run.deps);
 
@@ -572,12 +578,24 @@ describe('runWatchdog', () => {
       ]);
     });
 
+    it('only logs it at minute 0 of another hour', async () => {
+      const run = fake({
+        frontend: { status: 502 },
+        read: readFailed,
+        now: NOW,
+      });
+
+      await runWatchdog(CONFIG, run.deps);
+
+      expect(run.mails).toEqual([]);
+    });
+
     it('only logs it in a run at minute 5 or later', async () => {
       const run = fake({
         api: apiAnswer(),
         frontend: { status: 200 },
         read: readFailed,
-        now: new Date('2026-11-22T10:07:00.000Z'),
+        now: new Date('2026-11-22T11:07:00.000Z'),
       });
 
       await runWatchdog(CONFIG, run.deps);
@@ -587,7 +605,11 @@ describe('runWatchdog', () => {
     });
 
     it('notices a state that reads but cannot be written, before any decision', async () => {
-      const run = fake({ api: apiAnswer(), frontend: { status: 200 } });
+      const run = fake({
+        now: PERSIST_NOW,
+        api: apiAnswer(),
+        frontend: { status: 200 },
+      });
       run.deps.writeState = () =>
         Promise.reject(
           Object.assign(new Error('ENOSPC: /home/x'), { code: 'ENOSPC' }),
@@ -603,11 +625,12 @@ describe('runWatchdog', () => {
         'state: mail sent: SubTracker: watchdog nie może zapisać stanu',
         'cannot write the state: ENOSPC',
       ]);
-      expect(run.heartbeats).toEqual([NOW, NOW]);
+      expect(run.heartbeats).toEqual([PERSIST_NOW, PERSIST_NOW]);
     });
 
     it('still sends the alerts of the run', async () => {
       const run = fake({
+        now: PERSIST_NOW,
         frontend: { status: 200 },
         read: { state: { api: DOWN_TWICE }, ok: false, error: 'damaged' },
       });

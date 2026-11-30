@@ -26,9 +26,12 @@ import {
 // A check that gets no answer within this time counts as a failure.
 export const WATCHDOG_TIMEOUT_MS = 5_000;
 
-// The mail about a state file that cannot be read or written goes out only from a run whose minute
-// (in APP_TIME_ZONE) is below this: with a run every 5 minutes, about once an hour.
+// The mail about a state file that cannot be read or written goes out only from a run in the first
+// minutes (below PERSIST_MAIL_BEFORE_MINUTE) of these hours in APP_TIME_ZONE: with a run every 5
+// minutes, 4 mails a day at most. The run cannot remember that it mailed (storing is what fails),
+// so the clock decides; the API's watchdog-liveness job does not depend on this state.
 export const PERSIST_MAIL_BEFORE_MINUTE = 5;
+export const PERSIST_MAIL_HOURS: readonly number[] = [0, 6, 12, 18];
 
 export interface WatchdogConfig {
   apiPort: number;
@@ -272,6 +275,16 @@ function minuteIn(timeZone: string, at: Date): number {
   );
 }
 
+function hourIn(timeZone: string, at: Date): number {
+  return Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      hour: 'numeric',
+      hourCycle: 'h23',
+    }).format(at),
+  );
+}
+
 function store(
   next: WatchdogState,
   target: WatchdogTarget,
@@ -362,6 +375,7 @@ async function checkAndAlert(
 
   if (
     persistError !== undefined &&
+    PERSIST_MAIL_HOURS.includes(hourIn(APP_TIME_ZONE, now)) &&
     minuteIn(APP_TIME_ZONE, now) < PERSIST_MAIL_BEFORE_MINUTE
   ) {
     const down = WATCHDOG_TARGETS.filter(
