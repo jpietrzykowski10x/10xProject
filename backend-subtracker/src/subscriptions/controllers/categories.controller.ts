@@ -7,11 +7,11 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseUUIDPipe,
   Patch,
   Post,
 } from '@nestjs/common';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
+import { uuidParam } from '../../shared/validation/uuid-param.js';
 import type { AuthUser } from '../../shared/types/auth-user.js';
 import { CreateCategoryDto } from '../dtos/create-category.dto.js';
 import { RenameCategoryDto } from '../dtos/rename-category.dto.js';
@@ -43,7 +43,7 @@ export class CategoriesController {
   @Patch(':id')
   rename(
     @CurrentUser() user: AuthUser,
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', uuidParam()) id: string,
     @Body() dto: RenameCategoryDto,
   ): Promise<CategoryResponse> {
     return this.categories.rename(user.id, id, dto.name);
@@ -54,7 +54,7 @@ export class CategoriesController {
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(
     @CurrentUser() user: AuthUser,
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', uuidParam()) id: string,
   ): Promise<void> {
     return this.categories.remove(user.id, id);
   }

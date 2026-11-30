@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -37,6 +38,10 @@ export const CANNOT_MANAGE_MESSAGE = 'Cannot manage this account';
 
 // The code of the log line for a refused admin action (SafeLoggingExceptionFilter).
 export const CANNOT_MANAGE_DENIAL = 'admin_cannot_manage';
+
+// The code of the log line for an action the account's state no longer allows (409), e.g. two
+// administrators blocking the same account at once.
+export const ADMIN_STATE_CONFLICT_DENIAL = 'admin_state_conflict';
 
 const SEARCH_ALIAS = 'user';
 
@@ -214,6 +219,12 @@ export class AdminUsersService {
       });
     }).catch(async (error: unknown) => {
       await this.recordRankRefusal(actor, id, action, error);
+      if (error instanceof ConflictException) {
+        throw withDenial(error, {
+          code: ADMIN_STATE_CONFLICT_DENIAL,
+          ids: { actor: actor.id, target: id, action: action.toLowerCase() },
+        });
+      }
       throw error;
     });
     return toSummary(actor, user, targetRoles);

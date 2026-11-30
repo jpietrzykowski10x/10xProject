@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -15,6 +14,7 @@ import type { ListSubscriptionsDto } from '../dtos/list-subscriptions.dto.js';
 import { COUNTED_STATUSES, costTotals } from '../cost-totals.js';
 import type { Category } from '../entities/category.entity.js';
 import { isForeignKeyViolation } from '../../shared/database/foreign-key-violation.js';
+import { withDenial } from '../../shared/logging/denial.js';
 import {
   Subscription,
   SUBSCRIPTION_CATEGORY_FK,
@@ -25,6 +25,10 @@ import {
   RESUMABLE_STATUSES,
   RESUMED_STATUS,
 } from '../subscription-lifecycle.js';
+import {
+  unusableCategory,
+  WRONG_STATUS_DENIAL,
+} from '../subscription-denials.js';
 import { subscriptionOrder } from '../subscription-order.js';
 import {
   type CostTotalsResponse,
@@ -192,7 +196,7 @@ export class SubscriptionsService {
     const category = await this.usableCategory(userId, dto.categoryId);
 
     // save() fills id and createdAt from RETURNING; the rest is what was written.
-    const saved = await refuseDeletedCategory(() =>
+    const saved = await refuseDeletedCategory(category.id, () =>
       this.subscriptions.save(
         this.subscriptions.create({
           userId,
@@ -218,7 +222,7 @@ export class SubscriptionsService {
     // update(), not save(): save() would INSERT the row again if a DELETE (e.g. from another
     // tab) removed it after the read above.
     const fields = subscriptionFields(dto, category);
-    const result = await refuseDeletedCategory(() =>
+    const result = await refuseDeletedCategory(category.id, () =>
       this.subscriptions.update({ id, userId }, fields),
     );
     if (!result.affected) {
@@ -240,7 +244,7 @@ export class SubscriptionsService {
   // Dates stay as they are, except that a cancelled trial ends with the trial: Postgres evaluates
   // every SET expression on the old row, so COALESCE reads trial_end_date before it is cleared.
   cancel(userId: string, id: string): Promise<SubscriptionResponse> {
-    return this.transition(userId, id, CANCELLABLE_STATUSES, {
+    return this.transition(userId, id, 'cancel', CANCELLABLE_STATUSES, {
       status: CANCELLED_STATUS,
       nextBillingDate: () => 'COALESCE(trial_end_date, next_billing_date)',
       trialEndDate: null,
@@ -248,7 +252,7 @@ export class SubscriptionsService {
   }
 
   resume(userId: string, id: string): Promise<SubscriptionResponse> {
-    return this.transition(userId, id, RESUMABLE_STATUSES, {
+    return this.transition(userId, id, 'resume', RESUMABLE_STATUSES, {
       status: RESUMED_STATUS,
     });
   }
@@ -258,6 +262,7 @@ export class SubscriptionsService {
   private async transition(
     userId: string,
     id: string,
+    action: 'cancel' | 'resume',
     from: readonly SubscriptionStatus[],
     changes: QueryDeepPartialEntity<Subscription>,
   ): Promise<SubscriptionResponse> {
@@ -271,8 +276,12 @@ export class SubscriptionsService {
       .execute();
     if (!result.affected) {
       const exists = await this.subscriptions.existsBy({ id, userId });
+      // The 409 is logged: after a lifecycle job run a status the list still showed can be gone.
       throw exists
-        ? new ConflictException(WRONG_STATUS_MESSAGE)
+        ? withDenial(new ConflictException(WRONG_STATUS_MESSAGE), {
+            code: WRONG_STATUS_DENIAL,
+            ids: { subscription: id, action },
+          })
         : new NotFoundException(NOT_FOUND_MESSAGE);
     }
 
@@ -293,7 +302,7 @@ export class SubscriptionsService {
   ): Promise<Category> {
     const category = await this.categories.findUsable(userId, categoryId);
     if (category === null) {
-      throw new BadRequestException(UNUSABLE_CATEGORY_MESSAGE);
+      throw unusableCategory(UNUSABLE_CATEGORY_MESSAGE, categoryId);
     }
     return category;
   }
@@ -301,12 +310,15 @@ export class SubscriptionsService {
 
 // The category is checked before the write, outside a transaction; one deleted in between (e.g.
 // from another tab) fails the write on its foreign key and gets the same 400 as an unknown one.
-async function refuseDeletedCategory<T>(write: () => Promise<T>): Promise<T> {
+async function refuseDeletedCategory<T>(
+  categoryId: string,
+  write: () => Promise<T>,
+): Promise<T> {
   try {
     return await write();
   } catch (error) {
     if (isForeignKeyViolation(error, SUBSCRIPTION_CATEGORY_FK)) {
-      throw new BadRequestException(UNUSABLE_CATEGORY_MESSAGE);
+      throw unusableCategory(UNUSABLE_CATEGORY_MESSAGE, categoryId);
     }
     throw error;
   }

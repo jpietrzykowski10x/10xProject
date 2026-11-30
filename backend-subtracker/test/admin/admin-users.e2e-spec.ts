@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import type { Response } from 'supertest';
 import { In } from 'typeorm';
 import type { TestContext } from 'vitest';
 import { AdminAction } from '../../src/admin/admin-audit.types.js';
@@ -14,6 +15,7 @@ import { RoleCode, roleIdOf } from '../../src/shared/types/role-code.js';
 import { UserRole } from '../../src/users/entities/user-role.entity.js';
 import { User } from '../../src/users/entities/user.entity.js';
 import { authRequests } from '../auth/auth-e2e.js';
+import { requestIdOf, spyOnDenials } from '../support/denial-lines.js';
 import { subscriptionRequests } from '../subscriptions/subscriptions-e2e.js';
 import { subscriptionBody } from '../subscriptions/subscriptions-e2e.js';
 import {
@@ -52,6 +54,10 @@ describe('Admin — accounts (e2e)', () => {
   beforeAll(() => e2e.start());
 
   afterAll(() => e2e.close());
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   // The superadmin of this file. There is at most one in the database: when an account outside
   // this file holds the role (locally, e.g. the developer's own), the tests that need one skip
@@ -513,8 +519,14 @@ describe('Admin — accounts (e2e)', () => {
     it('answers 404 for an unknown id without recording a view, and 400 for an id that is not a UUID', async () => {
       const admin = await account([RoleCode.ADMIN]);
 
+      const denials = spyOnDenials();
       await getUser(admin.cookie, UNKNOWN_ID).expect(404);
-      await getUser(admin.cookie, 'not-a-uuid').expect(400);
+      const badId = await getUser(admin.cookie, 'not-a-uuid').expect(400);
+
+      expect(denials.lines()).toEqual([
+        `invalid_id 400 GET /admin/users/:id user=${admin.id} req=${requestIdOf(badId)} fields=id`,
+      ]);
+      expect(denials.allWarnings()).not.toContain('not-a-uuid');
 
       expect(await auditActions(admin.id, UNKNOWN_ID)).toEqual([]);
     });
@@ -538,9 +550,27 @@ describe('Admin — accounts (e2e)', () => {
         canManage: true,
       });
       await getMe(target.cookie).expect(401);
-      // A refused change records nothing: the 409 rolls the audit row back.
-      await postAction(admin.cookie, target.id, 'block').expect(409);
-      await postAction(admin.cookie, target.id, 'reset-sessions').expect(409);
+      // A refused change records nothing: the 409 rolls the audit row back, and leaves a Denials
+      // line, since a jump of them means administrators racing each other or a stale list.
+      const denials = spyOnDenials();
+      const blockedAgain = await postAction(
+        admin.cookie,
+        target.id,
+        'block',
+      ).expect(409);
+      const resetBlocked = await postAction(
+        admin.cookie,
+        target.id,
+        'reset-sessions',
+      ).expect(409);
+      const conflict = (response: Response, action: string) =>
+        `admin_state_conflict 409 POST /admin/users/:id/${action.replace('_', '-')} user=${admin.id} req=${requestIdOf(response as Parameters<typeof requestIdOf>[0])} actor=${admin.id} target=${target.id} action=${action}`;
+      expect(denials.lines()).toEqual([
+        conflict(blockedAgain, 'block'),
+        conflict(resetBlocked, 'reset_sessions'),
+      ]);
+      expect(denials.allWarnings()).not.toContain(target.address);
+      vi.restoreAllMocks();
       expect(await auditActions(admin.id, target.id)).toEqual([
         AdminAction.BLOCK,
       ]);
@@ -588,11 +618,23 @@ describe('Admin — accounts (e2e)', () => {
 
     it('answers 404 for an unknown id and 400 for an id that is not a UUID', async () => {
       const admin = await account([RoleCode.ADMIN]);
+      const denials = spyOnDenials();
 
+      const expected: string[] = [];
       for (const action of ADMIN_ACTIONS) {
         await postAction(admin.cookie, UNKNOWN_ID, action).expect(404);
-        await postAction(admin.cookie, 'not-a-uuid', action).expect(400);
+        const badId = await postAction(
+          admin.cookie,
+          'not-a-uuid',
+          action,
+        ).expect(400);
+        expected.push(
+          `invalid_id 400 POST /admin/users/:id/${action} user=${admin.id} req=${requestIdOf(badId)} fields=id`,
+        );
       }
+      // The 404s leave no line.
+      expect(denials.lines()).toEqual(expected);
+      expect(denials.allWarnings()).not.toContain('not-a-uuid');
       expect(await auditActions(admin.id, UNKNOWN_ID)).toEqual([]);
     });
   });

@@ -7,12 +7,12 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseUUIDPipe,
   Post,
   Put,
   Query,
 } from '@nestjs/common';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
+import { uuidParam } from '../../shared/validation/uuid-param.js';
 import type { AuthUser } from '../../shared/types/auth-user.js';
 import { CreateSubscriptionDto } from '../dtos/create-subscription.dto.js';
 import { ListSubscriptionsDto } from '../dtos/list-subscriptions.dto.js';
@@ -54,11 +54,11 @@ export class SubscriptionsController {
     return this.subscriptions.create(user.id, dto);
   }
 
-  // ParseUUIDPipe answers 400 for an id that is not a UUID before it reaches the query.
+  // uuidParam answers 400 for an id that is not a UUID before it reaches the query.
   @Put(':id')
   update(
     @CurrentUser() user: AuthUser,
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', uuidParam()) id: string,
     @Body() dto: CreateSubscriptionDto,
   ): Promise<SubscriptionResponse> {
     return this.subscriptions.update(user.id, id, dto);
@@ -68,7 +68,7 @@ export class SubscriptionsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(
     @CurrentUser() user: AuthUser,
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', uuidParam()) id: string,
   ): Promise<void> {
     return this.subscriptions.remove(user.id, id);
   }
@@ -79,7 +79,7 @@ export class SubscriptionsController {
   @HttpCode(HttpStatus.OK)
   cancel(
     @CurrentUser() user: AuthUser,
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', uuidParam()) id: string,
   ): Promise<SubscriptionResponse> {
     return this.subscriptions.cancel(user.id, id);
   }
@@ -88,7 +88,7 @@ export class SubscriptionsController {
   @HttpCode(HttpStatus.OK)
   resume(
     @CurrentUser() user: AuthUser,
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', uuidParam()) id: string,
   ): Promise<SubscriptionResponse> {
     return this.subscriptions.resume(user.id, id);
   }

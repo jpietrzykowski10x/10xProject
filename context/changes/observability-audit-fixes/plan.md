@@ -816,15 +816,15 @@ Dokumenty opisują nowe zachowanie, a punkt 8 audytu zostaje zapisany w backlogu
 
 #### Automated
 
-- [ ] 6.1 Testy jednostkowe i e2e API przechodzą
-- [ ] 6.2 Lint i build API przechodzą
-- [ ] 6.3 Żaden kontroler nie używa gołego ParseUUIDPipe
-- [ ] 6.4 Testy, build i e2e frontu przechodzą
+- [x] 6.1 Testy jednostkowe i e2e API przechodzą
+- [x] 6.2 Lint i build API przechodzą
+- [x] 6.3 Żaden kontroler nie używa gołego ParseUUIDPipe
+- [x] 6.4 Testy, build i e2e frontu przechodzą
 
 #### Manual
 
-- [ ] 6.5 Lokalnie usunięta kategoria daje błąd pola, odświeżone kategorie i linię unusable_category
-- [ ] 6.6 Błąd pola kategorii sprawdzony na telefonie i desktopie
+- [x] 6.5 Lokalnie usunięta kategoria daje błąd pola, odświeżone kategorie i linię unusable_category
+- [x] 6.6 Błąd pola kategorii sprawdzony na telefonie i desktopie
 
 ### Phase 7: Dokumentacja i backlog
 

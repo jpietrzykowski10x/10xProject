@@ -27,7 +27,11 @@
       }
       <mat-option [value]="newCategory">Dodaj własną…</mat-option>
     </mat-select>
-    <mat-error>Wybierz kategorię.</mat-error>
+    @if (form.controls.categoryId.hasError('deleted')) {
+      <mat-error>Ta kategoria została usunięta. Wybierz inną.</mat-error>
+    } @else {
+      <mat-error>Wybierz kategorię.</mat-error>
+    }
   </mat-form-field>
   @if (categoriesFailed()) {
     <div class="st-notice st-notice--error form__notice-action" role="alert">

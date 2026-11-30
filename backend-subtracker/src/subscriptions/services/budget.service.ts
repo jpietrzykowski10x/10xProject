@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, Repository } from 'typeorm';
 import type { UserBudgetSettings } from '../cost-totals.js';
@@ -16,6 +16,7 @@ import {
   BudgetSettings,
   defaultThresholdOf,
 } from '../entities/budget-settings.entity.js';
+import { unusableCategory } from '../subscription-denials.js';
 import type { BudgetResponse } from '../subscription.types.js';
 import { CategoriesService } from './categories.service.js';
 
@@ -110,17 +111,19 @@ export class BudgetService {
   async update(userId: string, dto: UpdateBudgetDto): Promise<BudgetResponse> {
     const categories = dto.categories ?? [];
     const categoryIds = categories.map((row) => row.categoryId);
-    if (!(await this.categories.allUsable(userId, categoryIds))) {
-      throw new BadRequestException(UNUSABLE_CATEGORIES_MESSAGE);
+    const unusable = await this.categories.firstUnusable(userId, categoryIds);
+    if (unusable !== undefined) {
+      throw unusableCategory(UNUSABLE_CATEGORIES_MESSAGE, unusable);
     }
 
     // The check runs before the transaction; a category deleted in between (e.g. from another
-    // tab) fails the upsert on its foreign key and gets the same 400, with nothing written.
+    // tab) fails the upsert on its foreign key and gets the same 400, with nothing written. The
+    // error does not say which category it was, so the denial goes without one.
     try {
       await this.write(userId, dto, categories);
     } catch (error) {
       if (isForeignKeyViolation(error, CATEGORY_SETTING_CATEGORY_FK)) {
-        throw new BadRequestException(UNUSABLE_CATEGORIES_MESSAGE);
+        throw unusableCategory(UNUSABLE_CATEGORIES_MESSAGE);
       }
       throw error;
     }

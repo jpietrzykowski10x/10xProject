@@ -20,6 +20,7 @@ import {
   type SubscriptionResponse,
   SubscriptionStatus,
 } from '../../src/subscriptions/subscription.types.js';
+import { requestIdOf, spyOnDenials } from '../support/denial-lines.js';
 import { createE2eApp, UNKNOWN_ID } from '../support/e2e-app.js';
 import {
   OTHER_CATEGORY_ID,
@@ -48,6 +49,10 @@ describe('Subscriptions — categories (e2e)', () => {
   beforeAll(() => e2e.start());
 
   afterAll(() => e2e.close());
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   describe('categories', () => {
     it('lists the defaults in their order, then own categories alphabetically', async () => {
@@ -184,7 +189,7 @@ describe('Subscriptions — categories (e2e)', () => {
     });
 
     it('answers 404 for a default and an unknown category, 400 for a bad id or name', async () => {
-      const { cookie } = await signIn();
+      const { address, cookie } = await signIn();
       const praca = (await postCategory(cookie, 'Praca').expect(201))
         .body as CategoryResponse;
 
@@ -195,7 +200,19 @@ describe('Subscriptions — categories (e2e)', () => {
       ).expect(404);
       expect(missing.body).toMatchObject({ message: 'Category not found' });
       await patchCategory(cookie, UNKNOWN_ID, 'Nowa nazwa').expect(404);
-      await patchCategory(cookie, 'not-a-uuid', 'Nowa nazwa').expect(400);
+      const denials = spyOnDenials();
+      const badId = await patchCategory(
+        cookie,
+        'not-a-uuid',
+        'Nowa nazwa',
+      ).expect(400);
+      expect(badId.body).toMatchObject({
+        message: 'Validation failed (uuid is expected)',
+      });
+      expect(denials.lines()).toEqual([
+        `invalid_id 400 PATCH /categories/:id user=${await userIdOf(address)} req=${requestIdOf(badId)} fields=id`,
+      ]);
+      expect(denials.allWarnings()).not.toContain('not-a-uuid');
       await patchCategory(cookie, praca.id, '').expect(400);
       await patchCategory(cookie, praca.id, '   ').expect(400);
       await patchCategory(cookie, praca.id, 'a'.repeat(51)).expect(400);
@@ -257,7 +274,7 @@ describe('Subscriptions — categories (e2e)', () => {
     });
 
     it('refuses to delete a category with a subscription and leaves both alone', async () => {
-      const { cookie } = await signIn();
+      const { address, cookie } = await signIn();
       const praca = (await postCategory(cookie, 'Praca').expect(201))
         .body as CategoryResponse;
       const created = (
@@ -270,11 +287,17 @@ describe('Subscriptions — categories (e2e)', () => {
         id: created.id,
       });
 
+      const denials = spyOnDenials();
+
       const refused = await deleteCategory(cookie, praca.id).expect(409);
 
       expect(refused.body).toMatchObject({
         message: 'The category has subscriptions',
       });
+      expect(denials.lines()).toEqual([
+        `category_in_use 409 DELETE /categories/:id user=${await userIdOf(address)} req=${requestIdOf(refused)} category=${praca.id}`,
+      ]);
+      expect(denials.allWarnings()).not.toContain(address);
       expect(
         await repository(Subscription).findOneByOrFail({ id: created.id }),
       ).toEqual(stored);
@@ -287,14 +310,19 @@ describe('Subscriptions — categories (e2e)', () => {
     });
 
     it('answers 404 for a default and an unknown category, 400 for a bad id', async () => {
-      const { cookie } = await signIn();
+      const { address, cookie } = await signIn();
 
       const missing = await deleteCategory(cookie, OTHER_CATEGORY_ID).expect(
         404,
       );
       expect(missing.body).toMatchObject({ message: 'Category not found' });
       await deleteCategory(cookie, UNKNOWN_ID).expect(404);
-      await deleteCategory(cookie, 'not-a-uuid').expect(400);
+      const denials = spyOnDenials();
+      const badId = await deleteCategory(cookie, 'not-a-uuid').expect(400);
+      expect(denials.lines()).toEqual([
+        `invalid_id 400 DELETE /categories/:id user=${await userIdOf(address)} req=${requestIdOf(badId)} fields=id`,
+      ]);
+      expect(denials.allWarnings()).not.toContain('not-a-uuid');
 
       expect(await getCategories(cookie)).toHaveLength(
         DEFAULT_CATEGORIES.length,
@@ -305,10 +333,6 @@ describe('Subscriptions — categories (e2e)', () => {
   // A category deleted between the check and the write: the foreign keys decide, and their names
   // (pinned here against the real database) are what the services map.
   describe('a category deleted during a write', () => {
-    afterEach(() => {
-      vi.restoreAllMocks();
-    });
-
     // The category as the check saw it, then gone from the database.
     async function deletedCategory(cookie: string): Promise<Category> {
       const created = (await postCategory(cookie, 'Znika').expect(201))
@@ -321,26 +345,34 @@ describe('Subscriptions — categories (e2e)', () => {
       return category;
     }
 
-    it('refuses a new subscription in it with the usual 400', async () => {
-      const { cookie } = await signIn();
+    it('refuses a new subscription in it with the usual 400, coded unusable_category', async () => {
+      const { address, cookie } = await signIn();
       const category = await deletedCategory(cookie);
       vi.spyOn(CategoriesService.prototype, 'findUsable').mockResolvedValueOnce(
         category,
       );
+      const denials = spyOnDenials();
 
       const refused = await postSubscription(
         cookie,
         subscriptionBody({ categoryId: category.id }),
       ).expect(400);
 
-      expect(refused.body).toMatchObject({
+      expect(refused.body).toEqual({
+        statusCode: 400,
+        code: 'unusable_category',
         message: 'categoryId does not name a usable category',
+        error: 'Bad Request',
       });
+      expect(denials.lines()).toEqual([
+        `unusable_category 400 POST /subscriptions user=${await userIdOf(address)} req=${requestIdOf(refused)} category=${category.id}`,
+      ]);
+      expect(denials.allWarnings()).not.toContain(address);
       expect(await getSubscriptions(cookie)).toEqual([]);
     });
 
-    it('refuses an edit that moves a subscription into it with the usual 400', async () => {
-      const { cookie } = await signIn();
+    it('refuses an edit that moves a subscription into it with the usual 400, coded unusable_category', async () => {
+      const { address, cookie } = await signIn();
       const created = (
         await postSubscription(cookie, subscriptionBody()).expect(201)
       ).body as SubscriptionResponse;
@@ -348,6 +380,7 @@ describe('Subscriptions — categories (e2e)', () => {
       vi.spyOn(CategoriesService.prototype, 'findUsable').mockResolvedValueOnce(
         category,
       );
+      const denials = spyOnDenials();
 
       const refused = await putSubscription(
         cookie,
@@ -356,17 +389,23 @@ describe('Subscriptions — categories (e2e)', () => {
       ).expect(400);
 
       expect(refused.body).toMatchObject({
+        code: 'unusable_category',
         message: 'categoryId does not name a usable category',
       });
+      expect(denials.lines()).toEqual([
+        `unusable_category 400 PUT /subscriptions/:id user=${await userIdOf(address)} req=${requestIdOf(refused)} category=${category.id}`,
+      ]);
       expect(await getSubscriptions(cookie)).toEqual([created]);
     });
 
-    it('refuses budget settings for it with the usual 400 and writes nothing', async () => {
-      const { cookie } = await signIn();
+    it('refuses budget settings for it with the usual 400 and writes nothing, coded unusable_category without a category', async () => {
+      const { address, cookie } = await signIn();
       const before = await getBudget(cookie);
-      vi.spyOn(CategoriesService.prototype, 'allUsable').mockResolvedValueOnce(
-        true,
-      );
+      vi.spyOn(
+        CategoriesService.prototype,
+        'firstUnusable',
+      ).mockResolvedValueOnce(undefined);
+      const denials = spyOnDenials();
 
       const refused = await putBudget(cookie, {
         defaultDuplicateThreshold: 7,
@@ -374,13 +413,18 @@ describe('Subscriptions — categories (e2e)', () => {
       }).expect(400);
 
       expect(refused.body).toMatchObject({
+        code: 'unusable_category',
         message: 'categories must name only usable categories',
       });
+      // The foreign key does not say which category it was.
+      expect(denials.lines()).toEqual([
+        `unusable_category 400 PUT /budget user=${await userIdOf(address)} req=${requestIdOf(refused)}`,
+      ]);
       expect(await getBudget(cookie)).toEqual(before);
     });
 
     it('refuses to delete a category whose subscription the check missed', async () => {
-      const { cookie } = await signIn();
+      const { address, cookie } = await signIn();
       const praca = (await postCategory(cookie, 'Praca').expect(201))
         .body as CategoryResponse;
       await postSubscription(
@@ -388,12 +432,16 @@ describe('Subscriptions — categories (e2e)', () => {
         subscriptionBody({ categoryId: praca.id }),
       ).expect(201);
       vi.spyOn(EntityManager.prototype, 'exists').mockResolvedValueOnce(false);
+      const denials = spyOnDenials();
 
       const refused = await deleteCategory(cookie, praca.id).expect(409);
 
       expect(refused.body).toMatchObject({
         message: 'The category has subscriptions',
       });
+      expect(denials.lines()).toEqual([
+        `category_in_use 409 DELETE /categories/:id user=${await userIdOf(address)} req=${requestIdOf(refused)} category=${praca.id}`,
+      ]);
       // The transaction rolled back, so the settings row deleted before the category is back.
       expect(
         await repository(CategorySetting).countBy({ categoryId: praca.id }),

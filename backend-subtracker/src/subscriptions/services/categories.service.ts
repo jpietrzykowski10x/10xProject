@@ -7,6 +7,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { isForeignKeyViolation } from '../../shared/database/foreign-key-violation.js';
 import { isUniqueViolation } from '../../shared/database/unique-violation.js';
+import { withDenial } from '../../shared/logging/denial.js';
 import { toNameKey } from '../../shared/text/name-key.js';
 import { DEFAULT_CATEGORIES } from '../default-categories.js';
 import { CategorySetting } from '../entities/category-setting.entity.js';
@@ -15,6 +16,7 @@ import {
   CATEGORY_OWNER_NAME_INDEX,
 } from '../entities/category.entity.js';
 import { defaultDuplicateThresholdOf } from '../entities/budget-settings.entity.js';
+import { CATEGORY_IN_USE_DENIAL } from '../subscription-denials.js';
 import {
   Subscription,
   SUBSCRIPTION_CATEGORY_FK,
@@ -25,6 +27,14 @@ import type { CategoryResponse } from '../subscription.types.js';
 const NOT_FOUND_MESSAGE = 'Category not found';
 
 const HAS_SUBSCRIPTIONS_MESSAGE = 'The category has subscriptions';
+
+// The 409 of a delete refused while the category has subscriptions, marked for the log: the UI
+// offers the delete only for an empty category, so a jump means it shows a stale list.
+const categoryInUse = (categoryId: string) =>
+  withDenial(new ConflictException(HAS_SUBSCRIPTIONS_MESSAGE), {
+    code: CATEGORY_IN_USE_DENIAL,
+    ids: { category: categoryId },
+  });
 
 const DEFAULT_ORDER = new Map<string, number>(
   DEFAULT_CATEGORIES.map((category, index) => [category.id, index]),
@@ -152,7 +162,7 @@ export class CategoriesService {
           throw new NotFoundException(NOT_FOUND_MESSAGE);
         }
         if (await manager.exists(Subscription, { where: { categoryId: id } })) {
-          throw new ConflictException(HAS_SUBSCRIPTIONS_MESSAGE);
+          throw categoryInUse(id);
         }
         // By the category alone: it is already the user's own under the lock, so no settings row
         // of any account can keep it.
@@ -161,7 +171,7 @@ export class CategoriesService {
       });
     } catch (error) {
       if (isForeignKeyViolation(error, SUBSCRIPTION_CATEGORY_FK)) {
-        throw new ConflictException(HAS_SUBSCRIPTIONS_MESSAGE);
+        throw categoryInUse(id);
       }
       throw error;
     }
@@ -185,23 +195,25 @@ export class CategoriesService {
     return query.getExists();
   }
 
-  // Whether every id names a default category or one of the user's own, in one query. The ids must
-  // be distinct (the DTOs check it), so a count short of their number means one is unknown.
-  async allUsable(
+  // The first id (in the given order) that names neither a default category nor one of the user's
+  // own, found with one query; undefined when every id is usable.
+  async firstUnusable(
     userId: string,
     categoryIds: readonly string[],
-  ): Promise<boolean> {
+  ): Promise<string | undefined> {
     if (categoryIds.length === 0) {
-      return true;
+      return undefined;
     }
     const usable = await this.categories
       .createQueryBuilder('category')
+      .select('category.id')
       .where('category.id IN (:...categoryIds)', { categoryIds })
       .andWhere('(category.userId IS NULL OR category.userId = :userId)', {
         userId,
       })
-      .getCount();
-    return usable === categoryIds.length;
+      .getMany();
+    const usableIds = new Set(usable.map((category) => category.id));
+    return categoryIds.find((id) => !usableIds.has(id));
   }
 
   // A default category or one of the user's own; anything else is unknown to this user.

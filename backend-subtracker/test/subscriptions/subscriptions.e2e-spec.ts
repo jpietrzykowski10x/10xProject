@@ -9,6 +9,7 @@ import type {
 } from '../../src/subscriptions/subscription.types.js';
 import { UserRole } from '../../src/users/entities/user-role.entity.js';
 import { User } from '../../src/users/entities/user.entity.js';
+import { requestIdOf, spyOnDenials } from '../support/denial-lines.js';
 import { createE2eApp, UNKNOWN_ID } from '../support/e2e-app.js';
 import {
   OTHER_CATEGORY_ID,
@@ -33,6 +34,10 @@ describe('Subscriptions — list (e2e)', () => {
   beforeAll(() => e2e.start());
 
   afterAll(() => e2e.close());
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   it('adds a subscription and lists it with the amount as a string', async () => {
     const { cookie } = await signIn();
@@ -106,6 +111,28 @@ describe('Subscriptions — list (e2e)', () => {
 
       await postSubscription(cookie, subscriptionBody(overrides)).expect(400);
 
+      expect(await getSubscriptions(cookie)).toEqual([]);
+    });
+
+    it('refuses a category the account cannot use with the code unusable_category', async () => {
+      const { address, cookie } = await signIn();
+      const denials = spyOnDenials();
+
+      const refused = await postSubscription(
+        cookie,
+        subscriptionBody({ categoryId: UNKNOWN_ID }),
+      ).expect(400);
+
+      expect(refused.body).toEqual({
+        statusCode: 400,
+        code: 'unusable_category',
+        message: 'categoryId does not name a usable category',
+        error: 'Bad Request',
+      });
+      expect(denials.lines()).toEqual([
+        `unusable_category 400 POST /subscriptions user=${await userIdOf(address)} req=${requestIdOf(refused)} category=${UNKNOWN_ID}`,
+      ]);
+      expect(denials.allWarnings()).not.toContain(address);
       expect(await getSubscriptions(cookie)).toEqual([]);
     });
 
@@ -306,14 +333,27 @@ describe('Subscriptions — list (e2e)', () => {
     });
 
     it('answers 400 for an id that is not a UUID and 404 for an unknown one', async () => {
-      const { cookie } = await signIn();
+      const { address, cookie } = await signIn();
+      const denials = spyOnDenials();
 
-      await putSubscription(cookie, 'not-a-uuid', subscriptionBody()).expect(
+      const put = await putSubscription(
+        cookie,
+        'not-a-uuid',
+        subscriptionBody(),
+      ).expect(400);
+      const deleted = await deleteSubscription(cookie, 'not-a-uuid').expect(
         400,
       );
-      await deleteSubscription(cookie, 'not-a-uuid').expect(400);
       await putSubscription(cookie, UNKNOWN_ID, subscriptionBody()).expect(404);
       await deleteSubscription(cookie, UNKNOWN_ID).expect(404);
+
+      // The 404s leave no line.
+      const userId = await userIdOf(address);
+      expect(denials.lines()).toEqual([
+        `invalid_id 400 PUT /subscriptions/:id user=${userId} req=${requestIdOf(put)} fields=id`,
+        `invalid_id 400 DELETE /subscriptions/:id user=${userId} req=${requestIdOf(deleted)} fields=id`,
+      ]);
+      expect(denials.allWarnings()).not.toContain('not-a-uuid');
     });
 
     it('deletes a subscription once and leaves the rest alone', async () => {

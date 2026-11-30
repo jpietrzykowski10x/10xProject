@@ -15,6 +15,7 @@ import type {
   CostTotalsResponse,
   SubscriptionResponse,
 } from '../../src/subscriptions/subscription.types.js';
+import { requestIdOf, spyOnDenials } from '../support/denial-lines.js';
 import { createE2eApp, UNKNOWN_ID } from '../support/e2e-app.js';
 import { subscriptionBody, subscriptionRequests } from './subscriptions-e2e.js';
 
@@ -60,6 +61,10 @@ describe('Budget — duplicate thresholds (e2e)', () => {
   beforeAll(() => e2e.start());
 
   afterAll(() => e2e.close());
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   const create = async (
     cookie: string,
@@ -397,8 +402,9 @@ describe('Budget — duplicate thresholds (e2e)', () => {
 
   it('refuses the whole request when one category is unknown', async () => {
     const { cookie, address } = await signIn();
+    const denials = spyOnDenials();
 
-    await putBudget(cookie, {
+    const refused = await putBudget(cookie, {
       defaultDuplicateThreshold: 5,
       categories: [
         { categoryId: STREAMING_ID, duplicateThreshold: 0 },
@@ -407,6 +413,15 @@ describe('Budget — duplicate thresholds (e2e)', () => {
     }).expect(400);
 
     const userId = await userIdOf(address);
+    expect(refused.body).toMatchObject({
+      code: 'unusable_category',
+      message: 'categories must name only usable categories',
+    });
+    // The line names the refused category, not the usable one.
+    expect(denials.lines()).toEqual([
+      `unusable_category 400 PUT /budget user=${userId} req=${requestIdOf(refused)} category=${UNKNOWN_ID}`,
+    ]);
+    expect(denials.allWarnings()).not.toContain(address);
     expect(await repository(CategorySetting).countBy({ userId })).toBe(0);
     expect(await repository(BudgetSettings).countBy({ userId })).toBe(0);
     const budget = await getBudget(cookie);

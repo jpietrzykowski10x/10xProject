@@ -18,6 +18,7 @@ import { Subscription } from '../../src/subscriptions/entities/subscription.enti
 import type { CategoryResponse } from '../../src/subscriptions/subscription.types.js';
 import { UserRole } from '../../src/users/entities/user-role.entity.js';
 import { User } from '../../src/users/entities/user.entity.js';
+import { requestIdOf, spyOnDenials } from '../support/denial-lines.js';
 import {
   createE2eApp,
   type SignedIn,
@@ -283,16 +284,33 @@ describe('Auth — account deletion (e2e)', () => {
     }
   });
 
-  it('refuses another address and changes nothing', async () => {
+  it('refuses another address and changes nothing, logging the mismatch without the address', async () => {
     const owner = await fullAccount();
     const other = await signIn();
     const before = await rowsOfUser(owner.userId);
     const mailIds = await mailIdsOf(owner.address);
+    const denials = spyOnDenials();
 
+    const requestIds: string[] = [];
     for (const email of [other.address, 'nie-moj-adres', '']) {
       const response = await postDeleteAccount(owner.cookie, email).expect(400);
       expect(response.headers['set-cookie']).toBeUndefined();
+      requestIds.push(requestIdOf(response));
     }
+
+    // An empty address is refused by validation before the comparison.
+    const route = `POST /auth/delete-account user=${owner.userId}`;
+    expect(denials.lines()).toEqual([
+      `delete_email_mismatch 400 ${route} req=${requestIds[0]} account=${owner.userId}`,
+      `delete_email_mismatch 400 ${route} req=${requestIds[1]} account=${owner.userId}`,
+      `validation 400 ${route} req=${requestIds[2]} fields=email`,
+    ]);
+    const warnings = denials.allWarnings();
+    expect(warnings).not.toContain(owner.address);
+    expect(warnings).not.toContain(other.address);
+    expect(warnings).not.toContain('nie-moj-adres');
+    expect(warnings).not.toContain(owner.cookie);
+    vi.restoreAllMocks();
 
     expect(await repository(User).countBy({ id: owner.userId })).toBe(1);
     expect(await rowsOfUser(owner.userId)).toEqual(before);

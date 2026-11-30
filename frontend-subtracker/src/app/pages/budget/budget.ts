@@ -47,6 +47,7 @@ import { numberToGrosze, toAmountText, toGrosze } from '../../shared/grosze';
 import { CostTotalsStore } from '../../subscriptions/cost-totals.store';
 import { CATEGORY_NAME_MAX_LENGTH, type Category } from '../../subscriptions/subscription.types';
 import { SubscriptionsService } from '../../subscriptions/subscriptions.service';
+import { isUnusableCategory } from '../../subscriptions/unusable-category';
 import { optionalAmountValidator, parseAmount } from '../../subscriptions/subscription-validators';
 import { openDeleteCategoryDialog } from './delete-category-dialog/delete-category-dialog';
 import { openRenameCategoryDialog } from './rename-category-dialog/rename-category-dialog';
@@ -159,7 +160,11 @@ function limitsSumHint(value: BudgetFormValue, locale: string): string | null {
 }
 
 const SAVED_MESSAGE = 'Zapisano ustawienia budżetu.';
-// 400: a category of the form is gone (e.g. deleted in another tab), nothing was saved.
+// 400 unusable_category: a category of the form was deleted (e.g. in another tab), nothing was
+// saved.
+const CATEGORY_DELETED_MESSAGE =
+  'Jedna z kategorii została w międzyczasie usunięta. Sprawdź limity i zapisz ponownie.';
+// Any other 400: the API refused the request, nothing was saved.
 const CHANGED_MESSAGE =
   'Lista kategorii zmieniła się w międzyczasie. Nic nie zapisano, sprawdź ustawienia i zapisz je ponownie.';
 const UNAVAILABLE_MESSAGE =
@@ -469,7 +474,10 @@ export class Budget implements OnInit {
         },
         error: (error: HttpErrorResponse) => {
           this.sending.set(false);
-          if (error.status === 400) {
+          if (isUnusableCategory(error)) {
+            this.saveError.set(CATEGORY_DELETED_MESSAGE);
+            this.load();
+          } else if (error.status === 400) {
             // A category may have disappeared; the list is read again.
             this.saveError.set(CHANGED_MESSAGE);
             this.load();

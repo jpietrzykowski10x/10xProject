@@ -407,6 +407,67 @@ describe('SubscriptionForm conditional fields and field errors', () => {
     expect(report).toHaveBeenCalledWith('SubscriptionForm', expect.anything());
   });
 
+  // 400 unusable_category (backend UnusableCategoryResponse): the chosen category was deleted, e.g.
+  // in another tab. The list is read again and the category field, now empty, has an error; the
+  // general notice is not shown and nothing is reported (a recognised answer).
+  it('reads the categories again and clears the category when the API says it is gone', async () => {
+    await createLoadedForm();
+    await fillValidForm();
+    await save();
+
+    httpTesting.expectOne({ method: 'POST', url: SUBSCRIPTIONS_URL }).flush(
+      {
+        statusCode: 400,
+        code: 'unusable_category',
+        message: 'categoryId does not name a usable category',
+        error: 'Bad Request',
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await fixture.whenStable();
+    httpTesting.expectOne({ method: 'GET', url: CATEGORIES_URL }).flush([OWN_CATEGORY]);
+    await fixture.whenStable();
+
+    const category = await field(CATEGORY_FIELD);
+    expect(await category.hasErrors()).toBe(true);
+    const select = await category.getControl(MatSelectHarness);
+    expect(await select?.getValueText()).toBe('');
+    await select?.open();
+    expect((await select?.getOptions())?.length).toBe(2);
+    await select?.close();
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('[role="alert"]').length).toBe(
+      0,
+    );
+    expect(report).not.toHaveBeenCalled();
+
+    // A new pick clears the error and the form saves again.
+    await pick(CATEGORY_FIELD, OWN_CATEGORY.name);
+    expect(await (await field(CATEGORY_FIELD)).hasErrors()).toBe(false);
+    await save();
+    expect(expectSavedBody()).toEqual({ ...BODY, categoryId: OWN_CATEGORY.id });
+  });
+
+  it('keeps the general notice for another 400, without reading the categories again', async () => {
+    await createLoadedForm();
+    await fillValidForm();
+    await save();
+
+    httpTesting
+      .expectOne({ method: 'POST', url: SUBSCRIPTIONS_URL })
+      .flush(
+        { statusCode: 400, message: ['amount must not be greater than 99999.99'] },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await fixture.whenStable();
+
+    httpTesting.expectNone({ method: 'GET', url: CATEGORIES_URL });
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('[role="alert"]').length).toBe(
+      1,
+    );
+    expect(await (await field(CATEGORY_FIELD)).hasErrors()).toBe(false);
+    expect(report).not.toHaveBeenCalled();
+  });
+
   it('should create with its template rendered', async () => {
     await createLoadedForm();
 
