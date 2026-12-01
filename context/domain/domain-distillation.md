@@ -211,6 +211,11 @@ To rozjazd typu *docs* — kod i operacje są spójne z decyzją, dokument nie.
 - **D-01, D-02, D-03 — poprawione w PRD** (strona *docs*): `prd:131` podaje usunięcie od razu i wyjątek kopii
   do 180 dni; `prd:91` opisuje dwa stany ostrzeżenia o duplikatach; `prd:138` mówi o stanie liczonym przy odczycie.
   R-19 przechodzi z *contradicted* na *enforced*; pozycja #1 rankingu zamknięta.
+- **Q-03 — odpowiedź właściciela:** „Usuń” jest dostępne dla każdej własnej kategorii, a niepustej nie da się
+  usunąć (409 z komunikatem) — tak jak zakłada `prd:86`, `prd:161`. Reguła R-11 była spełniona; rozjazd D-04
+  dotyczył tylko komentarza w `be/subscriptions/services/categories.service.ts:31-32`, który opisywał odmowę jako
+  „nieaktualną listę”. Komentarz poprawiony (strona *code*); D-04 i pozycja #3 rankingu zamknięte. Odmowa
+  `category_in_use` nie należy do kodów, które wywołują alarm, więc skutkiem była tylko myląca linia `warn` w logu.
 - Z listy *Stale documents* poprawione w PRD także `prd:98` i `prd:101` (FR-017 zrealizowane w S-20).
   Wpisy w `roadmap.md` (`:71`, `:195`) i w archiwalnych briefach zostają bez zmian — archiwum jest tylko do odczytu,
   a roadmapa opisuje stan z chwili zamknięcia pozycji.
