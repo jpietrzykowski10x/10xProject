@@ -335,16 +335,16 @@ Brak zmian schematu i danych.
 
 #### Automated
 
-- [x] 2.1 Testy jednostkowe backendu przechodzą: `cd backend-subtracker && npx vitest run src/subscriptions/budget-forecast.spec.ts` oraz `npm test`
-- [x] 2.2 Lint przechodzi: `cd backend-subtracker && npm run lint`
-- [x] 2.3 Build przechodzi: `cd backend-subtracker && npm run build`
+- [x] 2.1 Testy jednostkowe backendu przechodzą: `cd backend-subtracker && npx vitest run src/subscriptions/budget-forecast.spec.ts` oraz `npm test` — 0488a46
+- [x] 2.2 Lint przechodzi: `cd backend-subtracker && npm run lint` — 0488a46
+- [x] 2.3 Build przechodzi: `cd backend-subtracker && npm run build` — 0488a46
 
 ### Phase 3: Endpoint `GET /subscriptions/forecast` (backend, TDD przez e2e API)
 
 #### Automated
 
-- [ ] 3.1 E2E API przechodzą: `cd backend-subtracker && npx vitest run --config ./vitest.config.e2e.ts test/subscriptions/budget-forecast.e2e-spec.ts test/routes.e2e-spec.ts` oraz `npm run test:e2e`
-- [ ] 3.2 Testy jednostkowe, lint i build przechodzą: `npm test`, `npm run lint`, `npm run build`
+- [x] 3.1 E2E API przechodzą: `cd backend-subtracker && npx vitest run --config ./vitest.config.e2e.ts test/subscriptions/budget-forecast.e2e-spec.ts test/routes.e2e-spec.ts` oraz `npm run test:e2e`
+- [x] 3.2 Testy jednostkowe, lint i build przechodzą: `npm test`, `npm run lint`, `npm run build`
 
 ### Phase 4: Prognoza w formularzu subskrypcji (frontend)
 
