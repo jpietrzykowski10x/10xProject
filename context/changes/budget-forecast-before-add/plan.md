@@ -87,16 +87,28 @@ Stan `reached` (równo 100% limitu) jest w całej aplikacji pomarańczowy jak `n
 
 **Contract**: bez nowych plików testowych.
 
+#### 5. Tabela `/dashboard` w 5 kolumnach (dopisane w trakcie fazy 1, 2026-12-01)
+
+**File**: `frontend-subtracker/src/app/pages/dashboard/dashboard.html`, `.scss`, `.ts`, `.spec.ts`; teksty w `subscriptions/subscription-labels.ts` (+ spec)
+
+**Intent**: błąd z S-08 wykryty przy kontroli 1.3: w zakresie 840–1246 px tabela z 8 kolumnami przewija się w bok. Wybrany wariant (makieta „Mniej kolumn, scalone”): 5 kolumn we wszystkich szerokościach od 840 px, liczba i jej stan razem w jednej komórce, dwie linie.
+
+**Contract**: kolumny `Kategoria | Miesięcznie | Rocznie | Subskrypcje | Limit`, przy czym „Subskrypcje” = „3 z progu 3” i pod spodem status progu (ikona + słowa, jak dziś), „Limit” = „73,00 z 60,00 zł” i pod spodem status limitu (bez limitu: „—” i brak statusu). Znikają osobne kolumny „Próg”, „Próg — status” i „Limit — status”. Karty na telefonie bez zmian. Tabela bez przewijania w bok od 840 px z najdłuższą realistyczną nazwą kategorii (lessons.md: trzy szerokości).
+
+*Przy kontroli 1.5 (2026-12-01):* w kompaktowej tabeli `/subscriptions` (`pages/subscriptions/subscription-table/`) forma płatności przeniesiona pod nazwę stoi w osobnej linii pod kategorią zamiast „Rozrywka · Karta” w jednej, z ukrytym wizualnie przecinkiem dla czytnika ekranu.
+
 ### Success Criteria:
 
 #### Automated Verification:
 
 - Testy frontendu przechodzą: `cd frontend-subtracker && npm run test:ci`
 - Build frontendu przechodzi: `cd frontend-subtracker && npm run build`
+- Testy i build po zmianie układu tabeli `/dashboard` przechodzą: `cd frontend-subtracker && npm run test:ci && npm run build`
 
 #### Manual Verification:
 
 - Kategoria z sumą równą limitowi: ikona i pasek pomarańczowe w kolumnie sum i na `/dashboard`; po przekroczeniu o 1 gr czerwone
+- Tabela `/dashboard` bez przewijania w bok w 840–950 px, 950–1246 px i na pełnym desktopie, z długą nazwą kategorii; statusy pod liczbami czytelne
 
 **Implementation Note**: After completing this phase and all automated verification passes, pause here for manual confirmation from the human that the manual testing was successful before proceeding to the next phase.
 
@@ -310,12 +322,14 @@ Brak zmian schematu i danych.
 
 #### Automated
 
-- [x] 1.1 Testy frontendu przechodzą: `cd frontend-subtracker && npm run test:ci`
-- [x] 1.2 Build frontendu przechodzi: `cd frontend-subtracker && npm run build`
+- [x] 1.1 Testy frontendu przechodzą: `cd frontend-subtracker && npm run test:ci` — 1bf1d73
+- [x] 1.2 Build frontendu przechodzi: `cd frontend-subtracker && npm run build` — 1bf1d73
+- [x] 1.4 Testy i build po zmianie układu tabeli `/dashboard` przechodzą: `cd frontend-subtracker && npm run test:ci && npm run build`
 
 #### Manual
 
-- [x] 1.3 Kategoria z sumą równą limitowi: ikona i pasek pomarańczowe w kolumnie sum i na `/dashboard`; po przekroczeniu o 1 gr czerwone
+- [x] 1.3 Kategoria z sumą równą limitowi: ikona i pasek pomarańczowe w kolumnie sum i na `/dashboard`; po przekroczeniu o 1 gr czerwone — 1bf1d73
+- [x] 1.5 Tabela `/dashboard` bez przewijania w bok w 840–950 px, 950–1246 px i na pełnym desktopie, z długą nazwą kategorii; statusy pod liczbami czytelne
 
 ### Phase 2: Funkcja `budgetForecast` (backend, TDD)
 

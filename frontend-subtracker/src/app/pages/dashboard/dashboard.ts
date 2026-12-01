@@ -11,6 +11,7 @@ import {
   budgetAlertNote,
   budgetBar,
   categoryLimitNote,
+  categoryLimitUsage,
   duplicateWarningNote,
   subscriptionCountLabel,
 } from '../../subscriptions/subscription-labels';
@@ -53,6 +54,11 @@ export class Dashboard {
   // the limit. Only called for a category with a limit.
   protected limitStatusNote(item: CategoryCostTotal): string {
     return budgetAlertNote(item.budgetAlert) ?? NO_WARNING_NOTE;
+  }
+
+  // "90,00 z 80,00 zł" in the table; null for a category without a limit.
+  protected limitUsage(item: CategoryCostTotal): string | null {
+    return categoryLimitUsage(item, this.locale);
   }
 
   // "Limit: 90,00 z 80,00 zł" on a card; null for a category without a limit.

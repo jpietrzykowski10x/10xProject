@@ -234,11 +234,17 @@ export function budgetUsageText(spent: string, limit: string, locale: string): s
   return percent === null ? usage : `${usage} (${percent}%)`;
 }
 
-// "Limit: 90,00 z 80,00 zł": a category's monthly sum against its limit; null without a limit.
-export function categoryLimitNote(item: CategoryCostTotal, locale: string): string | null {
+// "90,00 z 80,00 zł": a category's monthly sum against its limit; null without a limit.
+export function categoryLimitUsage(item: CategoryCostTotal, locale: string): string | null {
   return item.monthlyLimit === null
     ? null
-    : `Limit: ${formatAmount(item.monthly, locale)} z ${formatAmount(item.monthlyLimit, locale)} zł`;
+    : `${formatAmount(item.monthly, locale)} z ${formatAmount(item.monthlyLimit, locale)} zł`;
+}
+
+// "Limit: 90,00 z 80,00 zł": the same with its label (a phone card); null without a limit.
+export function categoryLimitNote(item: CategoryCostTotal, locale: string): string | null {
+  const usage = categoryLimitUsage(item, locale);
+  return usage === null ? null : `Limit: ${usage}`;
 }
 
 const USED_FORMS = {

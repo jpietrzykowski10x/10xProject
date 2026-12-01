@@ -133,15 +133,36 @@ describe('Dashboard', () => {
       limitStatus?.querySelector('app-duplicate-warning-icon')?.getAttribute('data-warning'),
     ).toBe('exceeded');
     expect(text(limitStatus)).toBe('Przekroczono limit');
-    expect(text(streaming.querySelector('.dashboard__limit-amount'))).toBe('60,00 zł');
+    expect(text(streaming.querySelector('.dashboard__limit-amount'))).toBe('73,00 z 60,00 zł');
 
     const muzyka = rows[1];
     expect(text(muzyka.querySelector('.dashboard__limit-status'))).toBe('W normie');
     expect(muzyka.querySelector('.dashboard__limit-status app-duplicate-warning-icon')).toBeNull();
 
     const zdrowie = rows[2];
-    expect(text(zdrowie.querySelector('.dashboard__limit-amount'))).toBe('');
+    expect(text(zdrowie.querySelector('.dashboard__limit-amount'))).toBe('—');
     expect(zdrowie.querySelector('.dashboard__limit-status')).toBeNull();
+  });
+
+  // The oracle is the plan of S-19 (phase 1, step 5): five columns from 840px, so the table fits
+  // next to the navy column without scrolling sideways; each number has its state under it.
+  it('shows five columns, the count with its threshold and the limit with its usage', async () => {
+    const { host } = await createPage(LIMITED);
+
+    const headers = host.querySelectorAll('.dashboard__table thead th');
+    expect(Array.from(headers, (th) => text(th))).toEqual([
+      'Kategoria',
+      'Miesięcznie',
+      'Rocznie',
+      'Subskrypcje',
+      'Limit',
+    ]);
+    const cells = host.querySelectorAll('.dashboard__table tbody tr')[0].querySelectorAll('td');
+    expect(cells).toHaveLength(4);
+    expect(text(cells[2].querySelector('.dashboard__count'))).toBe('3 z progu 2');
+    expect(text(cells[2].querySelector('.dashboard__status'))).toBe('Przekroczono próg: 3 z 2');
+    expect(text(cells[3].querySelector('.dashboard__limit-amount'))).toBe('73,00 z 60,00 zł');
+    expect(text(cells[3].querySelector('.dashboard__limit-status'))).toBe('Przekroczono limit');
   });
 
   // The oracle is the plan of S-19 (phase 1): a limit used exactly is still within the budget, so
