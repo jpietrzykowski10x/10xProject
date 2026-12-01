@@ -216,6 +216,10 @@ To rozjazd typu *docs* — kod i operacje są spójne z decyzją, dokument nie.
   dotyczył tylko komentarza w `be/subscriptions/services/categories.service.ts:31-32`, który opisywał odmowę jako
   „nieaktualną listę”. Komentarz poprawiony (strona *code*); D-04 i pozycja #3 rankingu zamknięte. Odmowa
   `category_in_use` nie należy do kodów, które wywołują alarm, więc skutkiem była tylko myląca linia `warn` w logu.
+- **Q-01 — odpowiedź właściciela:** utrata przypomnienia jednego użytkownika przy padzie procesu między rezerwacją
+  a wysyłką jest akceptowana. Ryzyko było już zapisane jako „świadomie przyjęte” w `bp:229` (fragment pominięty przez
+  agenta dokumentów), więc D-05 nie był rozjazdem: obowiązuje „najwyżej raz”, a „dokładnie raz” z briefu S-06 to
+  uproszczenie. R-05 przechodzi z *declared* na *enforced* (z przyjętym ryzykiem); D-05 i pozycja #2 rankingu zamknięte.
 - **Q-05 — odpowiedź operatora:** API na produkcji działa zawsze jako jeden proces (bez kilku instancji).
   Bramka „mail o blokadzie najwyżej raz na godzinę” w pamięci procesu wystarcza; R-18 przechodzi z *declared*
   na *enforced* przy założeniu jednego procesu, pozycja #4 rankingu zamknięta.
