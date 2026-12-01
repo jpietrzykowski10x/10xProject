@@ -46,7 +46,7 @@ Osoby korzystające z wielu subskrypcji i wielu kart tracą kontrolę nad cyklic
 
 | ID   | Change ID                            | Outcome (user can …)                                                                                   | Prerequisites | PRD refs | Status   |
 | ---- | ------------------------------------ | ------------------------------------------------------------------------------------------------------ | ------------- | -------- | -------- |
-| S-19 | budget-forecast-before-add           | zobaczyć przed zapisem nowej subskrypcji, czy przekroczy limit całościowy albo kategorii, i o ile      | —             | FR-012   | planning |
+| S-19 | budget-forecast-before-add           | zobaczyć przed zapisem nowej subskrypcji, czy przekroczy limit całościowy albo kategorii, i o ile      | —             | FR-012   | done |
 | S-20 | configurable-budget-alert-thresholds | ustawić własne progi alertu budżetowego zamiast stałych 80% i 100%                                     | —             | FR-017   | ready    |
 | S-21 | periodic-alert-summary-email         | dostawać okresowy e-mail, gdy któryś alert (duplikaty w kategorii, budżet) jest aktywny                | S-20          | FR-015   | proposed |
 | S-22 | password-sign-in                     | ustawić hasło i logować się e-mailem i hasłem obok magic linku                                         | —             | FR-003   | ready    |
@@ -90,7 +90,7 @@ Brak w M-3. Każda warstwa jest `present`; przechowywanie haseł wchodzi w pierw
 - **Unknowns:**
   - Czy prognoza dotyczy też edycji istniejącej subskrypcji (zmiana kwoty), czy tylko dodawania jak w FR-012? — Owner: user (przy `/10x-plan`). Block: no.
 - **Risk:** Stoi pierwsza jako gwiazda przewodnia i pierwsze użycie `/10x-tdd`: reguła musi liczyć tak samo jak alert z S-08 (te same subskrypcje „aktywne”, kwota miesięczna rocznych, grosze), inaczej prognoza i alert po zapisie powiedzą co innego.
-- **Status:** planning
+- **Status:** done
 
 ### S-20: Własne progi alertów budżetowych
 
@@ -204,3 +204,4 @@ Brak w M-3. Każda warstwa jest `present`; przechowywanie haseł wchodzi w pierw
 - **S-17: użytkownik zmienia nazwę własnej kategorii albo usuwa ją, jeśli nie ma w niej subskrypcji; przy niepustej widzi komunikat, że najpierw musi przenieść albo usunąć jej subskrypcje. Kategorie predefiniowane się nie zmieniają, a próg duplikatów i limit budżetu usuwanej kategorii nie zostają osierocone.** — Archived 2026-11-25 → `context/archive/2026-11-24-own-category-rename-and-delete/`. Lesson: —.
 - **S-15: strony i formularze nie zamieniają nieznanego błędu w ogólny komunikat bez zapisu przyczyny, błąd nawigacji przy renderowaniu na serwerze nie wygląda jak 404, a nieaktualny plik aplikacji po wdrożeniu przeładowuje stronę.** — Archived 2026-11-25 → `context/archive/2026-11-25-client-and-ssr-error-visibility/`. Lesson: —.
 - **S-18: użytkownik sortuje listę subskrypcji (np. po nazwie, kwocie, dacie rozliczenia) i filtruje ją (np. po kategorii, statusie).** — Archived 2026-11-25 → `context/archive/2026-11-25-subscription-list-sort-filter/`. Lesson: —.
+- **S-19: użytkownik wypełniający formularz nowej subskrypcji widzi, zanim ją zapisze, czy po jej dodaniu przekroczy miesięczny limit całościowy albo limit jej kategorii, i o ile złotych („jeśli dodasz tę subskrypcję, przekroczysz budżet o X zł”).** — Archived 2026-12-01 → `context/archive/2026-12-01-budget-forecast-before-add/`. Lesson: —.

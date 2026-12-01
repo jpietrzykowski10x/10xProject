@@ -1,10 +1,10 @@
 ---
 change_id: budget-forecast-before-add
 title: Prognoza przekroczenia budżetu przed dodaniem subskrypcji (S-19)
-status: impl_reviewed
+status: archived
 created: 2026-12-01
 updated: 2026-12-01
-archived_at: null
+archived_at: 2026-12-01T18:22:41Z
 ---
 
 ## Notes
