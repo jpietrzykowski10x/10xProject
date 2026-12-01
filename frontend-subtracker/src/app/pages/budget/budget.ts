@@ -140,9 +140,9 @@ const warningBelowAlarm = (
     : null;
 };
 
-// The warning field shows its own error like every field (after it is left or the form is
+// Each threshold field shows its own error like every field (after it is left or the form is
 // submitted), and the error of the pair once either threshold was left or the form submitted.
-const WARNING_ERROR_STATE: ErrorStateMatcher = {
+const THRESHOLD_ERROR_STATE: ErrorStateMatcher = {
   isErrorState: (control: AbstractControl | null, form: FormGroupDirective | NgForm | null) => {
     if (control === null) {
       return false;
@@ -340,7 +340,7 @@ export class Budget implements OnInit {
   protected readonly min = DUPLICATE_THRESHOLD_MIN;
   protected readonly max = DUPLICATE_THRESHOLD_MAX;
   protected readonly unsavedChangesTooltip = UNSAVED_CHANGES_TOOLTIP;
-  protected readonly warningErrorState = WARNING_ERROR_STATE;
+  protected readonly thresholdErrorState = THRESHOLD_ERROR_STATE;
 
   // S-17: the keys of the loaded categories, and of the names the API refused (409) since the
   // last load. Declared before the control: its validator reads them while it is built.

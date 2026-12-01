@@ -70,7 +70,9 @@ describe('forecastNote', () => {
   });
 
   // The oracle is the S-20 plan (phase 2): red above the alarm threshold, with the threshold in the
-  // Polish format without trailing zeros, the share rounded down and a no-break space before "zł".
+  // Polish format without trailing zeros, and the share up to two decimals rounded up (F1 of the
+  // review: it always reads above the threshold, at most 99,99% below the limit) and a no-break
+  // space before "zł".
   it.each([
     [
       'overall',
@@ -84,16 +86,24 @@ describe('forecastNote', () => {
       forecastOf('alarm', '185.01', '200.00'),
       'Rozrywka',
       '92.50',
-      // 18501 × 100 / 20000 = 92.505 → 92
-      'Po zapisie przekroczysz próg alarmowy (92,5%) limitu kategorii Rozrywka: wykorzystasz 92% (185,01 z 200,00 zł).',
+      // 18501 × 10000 / 20000 = 9250.5 → 9251 hundredths
+      'Po zapisie przekroczysz próg alarmowy (92,5%) limitu kategorii Rozrywka: wykorzystasz 92,51% (185,01 z 200,00 zł).',
     ],
     [
       'overall',
       forecastOf('alarm', '1999.99', '2000.00'),
       null,
       '92.25',
-      // 199999 × 100 / 200000 = 99.9995 → 99
-      'Po zapisie przekroczysz próg alarmowy (92,25%) limitu całościowego: wykorzystasz 99% (1 999,99 z 2 000,00 zł).',
+      // 199999 × 10000 / 200000 = 9999.95 → 10000, below the limit capped at 9999
+      'Po zapisie przekroczysz próg alarmowy (92,25%) limitu całościowego: wykorzystasz 99,99% (1 999,99 z 2 000,00 zł).',
+    ],
+    [
+      'overall',
+      forecastOf('alarm', '90.01', '100.00'),
+      null,
+      '90.00',
+      // just over the threshold: 9001 hundredths, never 90%
+      'Po zapisie przekroczysz próg alarmowy (90%) limitu całościowego: wykorzystasz 90,01% (90,01 z 100,00 zł).',
     ],
   ] as const)(
     'says a %s alarm %j of %j at the threshold %j',

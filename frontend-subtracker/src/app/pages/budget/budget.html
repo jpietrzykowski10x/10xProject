@@ -63,41 +63,51 @@
 
         <!-- S-20: the account's limit alert thresholds, the same for the overall limit and every
              category limit; a change of either sends both. The error of the pair (warning not below
-             alarm) shows at the warning field. -->
+             alarm) shows at both fields, so it is announced on whichever field the user is on. A
+             fieldset with a legend, like the categories below. -->
         @let thresholds = form.controls.alertThresholds.controls;
-        <div class="budget__box" role="group" aria-labelledby="budget-thresholds-title">
-          <h2 id="budget-thresholds-title" class="budget__box-title">Progi alertu limitu</h2>
-          <div class="budget__defaults budget__thresholds">
-            <mat-form-field class="budget__default" subscriptSizing="dynamic">
-              <mat-label>Próg ostrzeżenia (%)</mat-label>
-              <input
-                matInput
-                inputmode="decimal"
-                autocomplete="off"
-                [formControl]="thresholds.warning"
-                [errorStateMatcher]="warningErrorState"
-              />
-              <mat-hint>Pomarańczowy alert od tej części limitu.</mat-hint>
-              <mat-error>
-                @if (thresholds.warning.invalid) {
-                  Podaj liczbę od 0 do 100 (najwyżej 2 miejsca po przecinku).
-                } @else {
-                  Próg ostrzeżenia musi być niższy niż próg alarmowy.
-                }
-              </mat-error>
-            </mat-form-field>
-            <mat-form-field class="budget__default" subscriptSizing="dynamic">
-              <mat-label>Próg alarmowy (%)</mat-label>
-              <input
-                matInput
-                inputmode="decimal"
-                autocomplete="off"
-                [formControl]="thresholds.alarm"
-              />
-              <mat-hint>Czerwony alert powyżej tej części limitu.</mat-hint>
-              <mat-error>Podaj liczbę od 0 do 100 (najwyżej 2 miejsca po przecinku).</mat-error>
-            </mat-form-field>
-          </div>
+        <div class="budget__box">
+          <fieldset class="budget__group">
+            <legend class="budget__box-title">Progi alertu limitu</legend>
+            <div class="budget__defaults budget__thresholds">
+              <mat-form-field class="budget__default" subscriptSizing="dynamic">
+                <mat-label>Próg ostrzeżenia (%)</mat-label>
+                <input
+                  matInput
+                  inputmode="decimal"
+                  autocomplete="off"
+                  [formControl]="thresholds.warning"
+                  [errorStateMatcher]="thresholdErrorState"
+                />
+                <mat-hint>Pomarańczowy alert od tej części limitu.</mat-hint>
+                <mat-error>
+                  @if (thresholds.warning.invalid) {
+                    Podaj liczbę od 0 do 100 (najwyżej 2 miejsca po przecinku).
+                  } @else {
+                    Próg ostrzeżenia musi być niższy niż próg alarmowy.
+                  }
+                </mat-error>
+              </mat-form-field>
+              <mat-form-field class="budget__default" subscriptSizing="dynamic">
+                <mat-label>Próg alarmowy (%)</mat-label>
+                <input
+                  matInput
+                  inputmode="decimal"
+                  autocomplete="off"
+                  [formControl]="thresholds.alarm"
+                  [errorStateMatcher]="thresholdErrorState"
+                />
+                <mat-hint>Czerwony alert powyżej tej części limitu.</mat-hint>
+                <mat-error>
+                  @if (thresholds.alarm.invalid) {
+                    Podaj liczbę od 0 do 100 (najwyżej 2 miejsca po przecinku).
+                  } @else {
+                    Próg alarmowy musi być wyższy niż próg ostrzeżenia.
+                  }
+                </mat-error>
+              </mat-form-field>
+            </div>
+          </fieldset>
         </div>
 
         <!-- S-17: the icons of an own category and "Nowa kategoria" are off while the form has

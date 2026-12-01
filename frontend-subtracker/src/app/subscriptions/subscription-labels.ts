@@ -4,6 +4,7 @@ import { daysFromToday } from '../shared/date-only';
 import { polishPlural } from '../shared/polish-plural';
 import {
   type AlertLevel,
+  alarmUsageHundredths,
   budgetAlertLevel,
   budgetBarFill,
   budgetUsagePercent,
@@ -337,7 +338,7 @@ export function budgetBar(totals: CostTotals, locale: string): BudgetBar | null 
 // (`alarmPercent`, in the API's format) with the threshold and the share ("Po zapisie przekroczysz
 // próg alarmowy (90%) limitu całościowego: wykorzystasz 95% (95,00 z 100,00 zł)."); null below the
 // warning threshold. The level is the colour of the alert, the same as everywhere else; the share
-// is rounded down.
+// is rounded down, except over the alarm threshold (alarmUsageHundredths: two decimals, rounded up).
 export function forecastNote(
   kind: 'overall' | 'category',
   forecast: LimitForecast,
@@ -356,9 +357,13 @@ export function forecastNote(
   const share = percent === null ? '' : `${percent}% `;
   if (forecast.alert === 'alarm') {
     const threshold = formatPercent(alarmPercent, locale);
+    // The share up to two decimals, rounded up, so it always reads above the threshold.
+    const hundredths = alarmUsageHundredths(forecast.monthlyAfter, forecast.limit);
+    const alarmShare =
+      hundredths === null ? '' : `${formatNumber(hundredths / 100, locale, '1.0-2')}% `;
     return {
       level,
-      text: `Po zapisie przekroczysz próg alarmowy (${threshold}%) ${ofLimit}: wykorzystasz ${share}${usage}.`,
+      text: `Po zapisie przekroczysz próg alarmowy (${threshold}%) ${ofLimit}: wykorzystasz ${alarmShare}${usage}.`,
     };
   }
   if (level === 'exceeded') {

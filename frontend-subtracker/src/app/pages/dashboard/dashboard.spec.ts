@@ -205,6 +205,26 @@ describe('Dashboard', () => {
     expect(host.querySelector('.dashboard__no-limit')).toBeNull();
   });
 
+  // The oracle is the plan of S-20 (phase 2): over the account's alarm threshold but within the
+  // limit, the overall limit and a category limit are red with "Przekroczono próg alarmowy".
+  it('marks the overall limit and a category over the alarm threshold in red', async () => {
+    const { host } = await createPage({
+      ...LIMITED,
+      budgetAlert: 'alarm',
+      categories: [{ ...LIMITED.categories[0], monthlyLimit: '75.00', budgetAlert: 'alarm' }],
+    });
+
+    expect(host.querySelector('.dashboard__budget')?.getAttribute('data-alert')).toBe('alarm');
+    const note = host.querySelector('.dashboard__budget-note');
+    expect(text(note)).toBe('Przekroczono próg alarmowy');
+    expect(note?.querySelector('app-duplicate-warning-icon')?.getAttribute('data-warning')).toBe(
+      'exceeded',
+    );
+    const limitStatus = host.querySelector('.dashboard__table .dashboard__limit-status');
+    expect(limitStatus?.getAttribute('data-warning')).toBe('exceeded');
+    expect(text(limitStatus)).toBe('Przekroczono próg alarmowy');
+  });
+
   it('shows "Brak limitu" with a link to the budget page instead of a bar without a limit', async () => {
     const { host } = await createPage(WARNED);
 

@@ -28,6 +28,7 @@ const WARNING_LABEL = 'Próg ostrzeżenia (%)';
 const ALARM_LABEL = 'Próg alarmowy (%)';
 const PERCENT_ERROR = 'Podaj liczbę od 0 do 100 (najwyżej 2 miejsca po przecinku).';
 const NOT_BELOW_ALARM_ERROR = 'Próg ostrzeżenia musi być niższy niż próg alarmowy.';
+const NOT_ABOVE_WARNING_ERROR = 'Próg alarmowy musi być wyższy niż próg ostrzeżenia.';
 
 const STREAMING = 'category-streaming';
 const MUZYKA = 'category-muzyka';
@@ -511,8 +512,7 @@ describe('Budget', () => {
       const boxes = [...host.querySelectorAll('.budget__form > .budget__box')];
       expect(boxes).toHaveLength(3);
       expect(boxes[0].classList).toContain('budget__defaults');
-      expect(text(boxes[1].querySelector('h2'))).toBe('Progi alertu limitu');
-      expect(boxes[1].getAttribute('role')).toBe('group');
+      expect(text(boxes[1].querySelector('fieldset > legend'))).toBe('Progi alertu limitu');
       expect(boxes[2].querySelector('.budget__legend')).not.toBeNull();
     });
 
@@ -552,8 +552,8 @@ describe('Budget', () => {
       });
     });
 
-    // The oracle is the API contract: the warning strictly below the alarm, the error at the
-    // warning field.
+    // The oracle is the API contract: the warning strictly below the alarm, the error at both
+    // fields (F2 of the review).
     it.each([
       ['90', '90', 'equal'],
       ['95', '90', 'above'],
@@ -569,7 +569,7 @@ describe('Budget', () => {
       await fixture.whenStable();
 
       expect(await warningField.field.getTextErrors()).toEqual([NOT_BELOW_ALARM_ERROR]);
-      expect(await alarmField.field.hasErrors()).toBe(false);
+      expect(await alarmField.field.getTextErrors()).toEqual([NOT_ABOVE_WARNING_ERROR]);
       httpTesting.expectNone({ method: 'PUT', url: BUDGET_URL });
     });
 
@@ -581,9 +581,14 @@ describe('Budget', () => {
       await alarmField.input.setValue('70');
       await alarmField.input.blur();
       expect(await warningField.field.getTextErrors()).toEqual([NOT_BELOW_ALARM_ERROR]);
+      // F2 of the review: the field the user is on announces the error too.
+      expect(await alarmField.field.getTextErrors()).toEqual([NOT_ABOVE_WARNING_ERROR]);
+      expect(await (await alarmField.input.host()).getAttribute('aria-invalid')).toBe('true');
 
       await warningField.input.setValue('69,99');
       expect(await warningField.field.hasErrors()).toBe(false);
+      expect(await alarmField.field.hasErrors()).toBe(false);
+      expect(await (await alarmField.input.host()).getAttribute('aria-invalid')).toBe('false');
     });
 
     // The oracle is the API contract: both thresholds or neither, as numbers; after the save the

@@ -842,7 +842,7 @@ describe('SubscriptionForm budget forecast', () => {
       },
       {
         level: 'exceeded',
-        text: 'Po zapisie przekroczysz próg alarmowy (92,5%) limitu kategorii Rozrywka: wykorzystasz 92% (185,01 z 200,00 zł).',
+        text: 'Po zapisie przekroczysz próg alarmowy (92,5%) limitu kategorii Rozrywka: wykorzystasz 92,51% (185,01 z 200,00 zł).',
       },
     ]);
   });
