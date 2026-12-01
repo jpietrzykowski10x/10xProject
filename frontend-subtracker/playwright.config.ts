@@ -76,11 +76,17 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      // Built API (npm run build in backend-subtracker); locally a running start:dev works too.
+      // Built API (npm run build in backend-subtracker). A local .env may hold real SMTP settings,
+      // and tests mail made-up addresses (a blocked account gets ACCOUNT_BLOCKED): a refused mail
+      // alerts the real operator inbox. Empty hosts select the console transport, as in CI (the
+      // process env beats .env in ConfigModule). For the same reason an API already running on
+      // :3000 (start:dev, with .env) is never reused: Playwright stops with "already used" and the
+      // fix is to stop that API, not to allow reuse.
       command: 'npm run start:prod',
       cwd: backendDir,
+      env: { SMTP_HOST: '', NOTIFICATION_SMTP_HOST: '' },
       url: `${API_ORIGIN}/health`,
-      reuseExistingServer,
+      reuseExistingServer: false,
       timeout: 120_000,
     },
   ],
