@@ -203,6 +203,18 @@ To rozjazd typu *docs* — kod i operacje są spójne z decyzją, dokument nie.
 | Q-05 | Czy API na produkcji zawsze działa jako jeden proces? | operator | R-18, ranking #4 |
 | Q-06 | Czy wgląd administratora w kwoty subskrypcji zostaje, czy ma być zawężony w v2 (`prd:146`)? | właściciel produktu | R-14, R-20 |
 
+## Rozstrzygnięcia po raporcie (2026-12-01)
+
+- **Q-02 — odpowiedź właściciela:** każde konto, także superadmina, może zostać usunięte; role nadaje operator
+  ręcznie (skrypty CLI), więc po usunięciu można nadać rolę superadmina innemu kontu. R-17 zostaje *enforced*
+  bez luki; pozycja #9 rankingu zamknięta (warunek „opisane jako dozwolone” spełniony w `prd:147`).
+- **D-01, D-02, D-03 — poprawione w PRD** (strona *docs*): `prd:131` podaje usunięcie od razu i wyjątek kopii
+  do 180 dni; `prd:91` opisuje dwa stany ostrzeżenia o duplikatach; `prd:138` mówi o stanie liczonym przy odczycie.
+  R-19 przechodzi z *contradicted* na *enforced*; pozycja #1 rankingu zamknięta.
+- Z listy *Stale documents* poprawione w PRD także `prd:98` i `prd:101` (FR-017 zrealizowane w S-20).
+  Wpisy w `roadmap.md` (`:71`, `:195`) i w archiwalnych briefach zostają bez zmian — archiwum jest tylko do odczytu,
+  a roadmapa opisuje stan z chwili zamknięcia pozycji.
+
 ## Unknowns and limitations
 
 - Dokumenty: PRD i roadmapa przeczytane w całości; z 30 zmian w archiwum 14 briefów w całości, reszta tylko z tytułów;
