@@ -282,15 +282,15 @@ Migracja dodaje dwie kolumny NOT NULL z `DEFAULT 80` i `DEFAULT 100`; istniejąc
 
 #### Automated
 
-- [x] 2.1 Testy frontendu przechodzą w obu strefach czasowych: `npm run test:ci`
-- [x] 2.2 Build frontendu bez błędów: `npm run build`
+- [x] 2.1 Testy frontendu przechodzą w obu strefach czasowych: `npm run test:ci` — 5236447
+- [x] 2.2 Build frontendu bez błędów: `npm run build` — 5236447
 
 ### Phase 3: Test w przeglądarce, dokumentacja, szerokości
 
 #### Automated
 
-- [ ] 3.1 Testy w przeglądarce przechodzą: `npm run build:e2e` i `npm run e2e`
-- [ ] 3.2 Zrzuty `/budget` w 390, 900 i 1400 px zapisane przez test, bez przewijania w poziomie
+- [x] 3.1 Testy w przeglądarce przechodzą: `npm run build:e2e` i `npm run e2e`
+- [x] 3.2 Zrzuty `/budget` w 390, 900 i 1400 px zapisane przez test, bez przewijania w poziomie
 
 #### Manual
 
