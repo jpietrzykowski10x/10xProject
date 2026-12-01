@@ -273,17 +273,17 @@ Migracja dodaje dwie kolumny NOT NULL z `DEFAULT 80` i `DEFAULT 100`; istniejąc
 
 #### Automated
 
-- [x] 1.1 Migracja wygenerowana i zastosowana na `subtracker-db`: `npm run migration:show` pokazuje `BudgetAlertThresholds` jako wykonaną
-- [x] 1.2 Testy jednostkowe backendu przechodzą: `npm test`
-- [x] 1.3 Testy e2e backendu przechodzą: `npm run test:e2e`
-- [x] 1.4 Lint i build backendu bez błędów: `npm run lint` i `npm run build`
+- [x] 1.1 Migracja wygenerowana i zastosowana na `subtracker-db`: `npm run migration:show` pokazuje `BudgetAlertThresholds` jako wykonaną — b1509c8
+- [x] 1.2 Testy jednostkowe backendu przechodzą: `npm test` — b1509c8
+- [x] 1.3 Testy e2e backendu przechodzą: `npm run test:e2e` — b1509c8
+- [x] 1.4 Lint i build backendu bez błędów: `npm run lint` i `npm run build` — b1509c8
 
 ### Phase 2: Frontend — stan alarmu i panel progów
 
 #### Automated
 
-- [ ] 2.1 Testy frontendu przechodzą w obu strefach czasowych: `npm run test:ci`
-- [ ] 2.2 Build frontendu bez błędów: `npm run build`
+- [x] 2.1 Testy frontendu przechodzą w obu strefach czasowych: `npm run test:ci`
+- [x] 2.2 Build frontendu bez błędów: `npm run build`
 
 ### Phase 3: Test w przeglądarce, dokumentacja, szerokości
 

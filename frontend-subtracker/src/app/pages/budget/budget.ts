@@ -18,6 +18,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   type AbstractControl,
   FormControl,
+  type FormGroupDirective,
+  type NgForm,
   NonNullableFormBuilder,
   ReactiveFormsModule,
   type ValidationErrors,
@@ -33,6 +35,9 @@ import type { Observable } from 'rxjs';
 import type { Subscription as RxSubscription } from 'rxjs';
 import { BudgetService } from '../../budget/budget.service';
 import {
+  BUDGET_ALERT_PERCENT_FRACTION_DIGITS,
+  BUDGET_ALERT_PERCENT_MAX,
+  BUDGET_ALERT_PERCENT_MIN,
   DUPLICATE_THRESHOLD_MAX,
   DUPLICATE_THRESHOLD_MIN,
   type BudgetResponse,
@@ -41,10 +46,12 @@ import {
   type UpdateBudgetRequest,
 } from '../../budget/budget.types';
 import { AppShell } from '../../layout/app-shell/app-shell';
+import { parseDecimal } from '../../shared/decimal';
 import { ErrorReporter } from '../../shared/error-reporter';
 import { FORM_FIELD_DEFAULTS } from '../../shared/form-field-defaults';
 import { numberToGrosze, toAmountText, toGrosze } from '../../shared/grosze';
 import { CostTotalsStore } from '../../subscriptions/cost-totals.store';
+import { formatPercent } from '../../subscriptions/subscription-labels';
 import { CATEGORY_NAME_MAX_LENGTH, type Category } from '../../subscriptions/subscription.types';
 import { SubscriptionsService } from '../../subscriptions/subscriptions.service';
 import { isUnusableCategory } from '../../subscriptions/unusable-category';
@@ -55,11 +62,18 @@ import { openRenameCategoryDialog } from './rename-category-dialog/rename-catego
 type BudgetState =
   { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; categories: CategoryBudget[] };
 
-// The form as typed: the default threshold and the overall limit, then one threshold and one limit
-// per category of the baseline, in its order.
+// S-20: the two limit alert thresholds as typed.
+interface AlertThresholdsValue {
+  warning: string;
+  alarm: string;
+}
+
+// The form as typed: the default threshold and the overall limit, the limit alert thresholds, then
+// one threshold and one limit per category of the baseline, in its order.
 interface BudgetFormValue {
   defaultThreshold: string;
   monthlyLimit: string;
+  alertThresholds: AlertThresholdsValue;
   thresholds: string[];
   limits: string[];
 }
@@ -100,6 +114,55 @@ function isLimitChanged(typed: string | undefined, saved: string | null): boolea
   return numberToGrosze(limit) !== toGrosze(saved);
 }
 
+// S-20: a limit alert threshold as the API takes it, a share in percent from 0 to 100 with at most
+// two decimals typed the Polish way ("92,5"); null for anything else (empty too).
+function typedPercent(typed: string | undefined): number | null {
+  const value = parseDecimal(typed ?? '', BUDGET_ALERT_PERCENT_FRACTION_DIGITS);
+  return value === null || value < BUDGET_ALERT_PERCENT_MIN || value > BUDGET_ALERT_PERCENT_MAX
+    ? null
+    : value;
+}
+
+const percentValidator = (control: AbstractControl<string>): ValidationErrors | null =>
+  typedPercent(control.value) === null ? { percent: true } : null;
+
+// The error of the pair: the warning threshold must stay strictly below the alarm one (the API
+// refuses the pair otherwise). Checked only when both are valid; compared in hundredths of a
+// percent (the same two-decimal integers as grosze), never on float decimals.
+const WARNING_NOT_BELOW_ALARM = 'warningNotBelowAlarm';
+const warningBelowAlarm = (
+  group: AbstractControl<AlertThresholdsValue>,
+): ValidationErrors | null => {
+  const warning = typedPercent(group.value.warning);
+  const alarm = typedPercent(group.value.alarm);
+  return warning !== null && alarm !== null && numberToGrosze(warning) >= numberToGrosze(alarm)
+    ? { [WARNING_NOT_BELOW_ALARM]: true }
+    : null;
+};
+
+// The warning field shows its own error like every field (after it is left or the form is
+// submitted), and the error of the pair once either threshold was left or the form submitted.
+const WARNING_ERROR_STATE: ErrorStateMatcher = {
+  isErrorState: (control: AbstractControl | null, form: FormGroupDirective | NgForm | null) => {
+    if (control === null) {
+      return false;
+    }
+    const submitted = form?.submitted === true;
+    if (control.invalid) {
+      return control.touched || submitted;
+    }
+    const pair = control.parent;
+    return pair?.hasError(WARNING_NOT_BELOW_ALARM) === true && (pair.touched || submitted);
+  },
+};
+
+// A threshold field keeps its saved threshold when it holds the same share ("92,5" for "92.50");
+// anything else is a change, an invalid one too.
+function isPercentChanged(typed: string | undefined, saved: string): boolean {
+  const percent = typedPercent(typed);
+  return percent === null || numberToGrosze(percent) !== toGrosze(saved);
+}
+
 // What PUT /budget sends for the form: only the changed fields, and `categories` only with the
 // changed categories, each naming only its changed fields. A changed limit goes out as its amount,
 // a cleared one as null. Null when nothing differs from the baseline.
@@ -115,6 +178,16 @@ function budgetChanges(
   }
   if (isLimitChanged(value.monthlyLimit, baseline.monthlyLimit)) {
     changes.monthlyLimit = typedLimit(value.monthlyLimit) ?? null;
+  }
+  // S-20: the thresholds go as a pair, so a change of either sends both (an invalid one maps to
+  // 0 here, but an invalid form is never sent).
+  const { warning, alarm } = value.alertThresholds;
+  if (
+    isPercentChanged(warning, baseline.budgetWarningPercent) ||
+    isPercentChanged(alarm, baseline.budgetAlarmPercent)
+  ) {
+    changes.budgetWarningPercent = typedPercent(warning) ?? BUDGET_ALERT_PERCENT_MIN;
+    changes.budgetAlarmPercent = typedPercent(alarm) ?? BUDGET_ALERT_PERCENT_MIN;
   }
   const categories: CategoryBudgetRequest[] = [];
   baseline.categories.forEach((item, index) => {
@@ -199,6 +272,8 @@ const NEW_CATEGORY_ERROR_STATE: ErrorStateMatcher = {
 // budget and the cost totals are read again. Below the list "Nowa kategoria" adds an own category
 // with POST /categories, outside the budget form (its own control, Enter adds instead of saving)
 // and, like the icons, off while the form has unsaved changes.
+// S-20: between the defaults and the categories the account's limit alert thresholds (warning and
+// alarm), part of the same form and the same "Zapisz"; a change of either sends both.
 @Component({
   selector: 'app-budget',
   providers: [FORM_FIELD_DEFAULTS],
@@ -240,6 +315,14 @@ export class Budget implements OnInit {
   protected readonly form = this.fb.group({
     defaultThreshold: this.fb.control('', thresholdValidators),
     monthlyLimit: this.fb.control('', optionalAmountValidator),
+    // S-20: the limit alert thresholds, validated one by one and as a pair.
+    alertThresholds: this.fb.group(
+      {
+        warning: this.fb.control('', percentValidator),
+        alarm: this.fb.control('', percentValidator),
+      },
+      { validators: warningBelowAlarm },
+    ),
     thresholds: this.fb.array<FormControl<string>>([]),
     limits: this.fb.array<FormControl<string>>([]),
   });
@@ -257,6 +340,7 @@ export class Budget implements OnInit {
   protected readonly min = DUPLICATE_THRESHOLD_MIN;
   protected readonly max = DUPLICATE_THRESHOLD_MAX;
   protected readonly unsavedChangesTooltip = UNSAVED_CHANGES_TOOLTIP;
+  protected readonly warningErrorState = WARNING_ERROR_STATE;
 
   // S-17: the keys of the loaded categories, and of the names the API refused (409) since the
   // last load. Declared before the control: its validator reads them while it is built.
@@ -502,6 +586,11 @@ export class Budget implements OnInit {
     }
     this.form.controls.defaultThreshold.setValue(String(response.defaultDuplicateThreshold));
     this.form.controls.monthlyLimit.setValue(toAmountText(response.monthlyLimit));
+    // S-20: shown the Polish way without trailing zeros ("80.00" → "80", "92.50" → "92,5").
+    this.form.controls.alertThresholds.setValue({
+      warning: formatPercent(response.budgetWarningPercent, this.locale),
+      alarm: formatPercent(response.budgetAlarmPercent, this.locale),
+    });
     this.form.markAsPristine();
     this.form.markAsUntouched();
     this.refusedKeys.set(new Set());

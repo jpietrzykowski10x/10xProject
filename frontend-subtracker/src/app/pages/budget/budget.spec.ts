@@ -24,6 +24,10 @@ const DEFAULT_LABEL = 'Domyślny próg ilościowy dla kategorii';
 const OVERALL_LIMIT_LABEL = 'Miesięczny limit całościowy (zł)';
 const THRESHOLD_LABEL = 'Próg';
 const LIMIT_LABEL = 'Limit miesięczny (zł)';
+const WARNING_LABEL = 'Próg ostrzeżenia (%)';
+const ALARM_LABEL = 'Próg alarmowy (%)';
+const PERCENT_ERROR = 'Podaj liczbę od 0 do 100 (najwyżej 2 miejsca po przecinku).';
+const NOT_BELOW_ALARM_ERROR = 'Próg ostrzeżenia musi być niższy niż próg alarmowy.';
 
 const STREAMING = 'category-streaming';
 const MUZYKA = 'category-muzyka';
@@ -31,10 +35,12 @@ const MUZYKA = 'category-muzyka';
 // GET /budget: the user's default threshold (3 until they save one), no overall limit, and every
 // category of the account in the order of GET /categories; Streaming has no threshold of its own,
 // so it shows the default, and a limit of 80 zł; Muzyka a stored threshold 0 and no limit (backend
-// budget.service.ts).
+// budget.service.ts). S-20: the default limit alert thresholds, 80% and 100%.
 const BUDGET: BudgetResponse = {
   defaultDuplicateThreshold: 3,
   monthlyLimit: null,
+  budgetWarningPercent: '80.00',
+  budgetAlarmPercent: '100.00',
   categories: [
     {
       category: { id: STREAMING, name: 'Streaming', isDefault: true },
@@ -488,6 +494,167 @@ describe('Budget', () => {
 
     await (await fieldIn(loader, OVERALL_LIMIT_LABEL)).input.setValue('');
     expect(hint()).toBeNull();
+  });
+
+  // S-20: the limit alert thresholds, in a panel of their own between the defaults and the
+  // categories.
+  describe('the limit alert thresholds', () => {
+    it('shows the thresholds of GET /budget the Polish way, between the defaults and the categories', async () => {
+      const { loader, host } = await createPage({
+        ...BUDGET,
+        budgetWarningPercent: '60.00',
+        budgetAlarmPercent: '92.50',
+      });
+
+      expect(await (await fieldIn(loader, WARNING_LABEL)).input.getValue()).toBe('60');
+      expect(await (await fieldIn(loader, ALARM_LABEL)).input.getValue()).toBe('92,5');
+      const boxes = [...host.querySelectorAll('.budget__form > .budget__box')];
+      expect(boxes).toHaveLength(3);
+      expect(boxes[0].classList).toContain('budget__defaults');
+      expect(text(boxes[1].querySelector('h2'))).toBe('Progi alertu limitu');
+      expect(boxes[1].getAttribute('role')).toBe('group');
+      expect(boxes[2].querySelector('.budget__legend')).not.toBeNull();
+    });
+
+    it('shows the hints of both fields', async () => {
+      const { loader } = await createPage();
+
+      expect(await (await fieldIn(loader, WARNING_LABEL)).field.getTextHints()).toEqual([
+        'Pomarańczowy alert od tej części limitu.',
+      ]);
+      expect(await (await fieldIn(loader, ALARM_LABEL)).field.getTextHints()).toEqual([
+        'Czerwony alert powyżej tej części limitu.',
+      ]);
+    });
+
+    // The oracle is the API contract (IsAmount(100)): a number from 0 to 100 with at most two
+    // decimals.
+    describe.each([
+      ['the warning threshold', WARNING_LABEL],
+      ['the alarm threshold', ALARM_LABEL],
+    ])('%s', (_name, label) => {
+      it.each([
+        ['100,01', 'above the maximum'],
+        ['-1', 'negative'],
+        ['12,345', 'three decimals'],
+        ['', 'empty'],
+        ['abc', 'not a number'],
+      ])('refuses %j (%s) without a request', async (value) => {
+        const { httpTesting, fixture, loader } = await createPage();
+        const field = await fieldIn(loader, label);
+
+        await field.input.setValue(value);
+        await (await saveButton(loader)).click();
+        await fixture.whenStable();
+
+        expect(await field.field.getTextErrors()).toEqual([PERCENT_ERROR]);
+        httpTesting.expectNone({ method: 'PUT', url: BUDGET_URL });
+      });
+    });
+
+    // The oracle is the API contract: the warning strictly below the alarm, the error at the
+    // warning field.
+    it.each([
+      ['90', '90', 'equal'],
+      ['95', '90', 'above'],
+      ['92,5', '92,50', 'equal, typed another way'],
+    ])('refuses a warning %j with an alarm %j (%s) without a request', async (warning, alarm) => {
+      const { httpTesting, fixture, loader } = await createPage();
+      const warningField = await fieldIn(loader, WARNING_LABEL);
+      const alarmField = await fieldIn(loader, ALARM_LABEL);
+
+      await alarmField.input.setValue(alarm);
+      await warningField.input.setValue(warning);
+      await (await saveButton(loader)).click();
+      await fixture.whenStable();
+
+      expect(await warningField.field.getTextErrors()).toEqual([NOT_BELOW_ALARM_ERROR]);
+      expect(await alarmField.field.hasErrors()).toBe(false);
+      httpTesting.expectNone({ method: 'PUT', url: BUDGET_URL });
+    });
+
+    it('shows the error of the pair once a threshold was left, and drops it when fixed', async () => {
+      const { loader } = await createPage();
+      const warningField = await fieldIn(loader, WARNING_LABEL);
+      const alarmField = await fieldIn(loader, ALARM_LABEL);
+
+      await alarmField.input.setValue('70');
+      await alarmField.input.blur();
+      expect(await warningField.field.getTextErrors()).toEqual([NOT_BELOW_ALARM_ERROR]);
+
+      await warningField.input.setValue('69,99');
+      expect(await warningField.field.hasErrors()).toBe(false);
+    });
+
+    // The oracle is the API contract: both thresholds or neither, as numbers; after the save the
+    // cost totals are read again, so the alerts follow the new thresholds.
+    it('sends both thresholds as numbers when one changed and reads the cost totals again', async () => {
+      const { httpTesting, fixture, loader } = await createPage();
+
+      await (await fieldIn(loader, ALARM_LABEL)).input.setValue('92,5');
+      await (await saveButton(loader)).click();
+
+      const update = httpTesting.expectOne({ method: 'PUT', url: BUDGET_URL });
+      expect(update.request.body).toStrictEqual<UpdateBudgetRequest>({
+        budgetWarningPercent: 80,
+        budgetAlarmPercent: 92.5,
+      });
+      update.flush({ ...BUDGET, budgetAlarmPercent: '92.50' } satisfies BudgetResponse);
+      await fixture.whenStable();
+      httpTesting.expectOne({ method: 'GET', url: TOTALS_URL }).flush(NO_TOTALS);
+      await fixture.whenStable();
+
+      expect(await (await fieldIn(loader, ALARM_LABEL)).input.getValue()).toBe('92,5');
+      expect(await (await saveButton(loader)).isDisabled()).toBe(true);
+    });
+
+    it('sends the thresholds together with the other changes', async () => {
+      const { httpTesting, fixture, loader } = await createPage();
+
+      await (await fieldIn(loader, WARNING_LABEL)).input.setValue('0');
+      await (await fieldIn(loader, OVERALL_LIMIT_LABEL)).input.setValue('100');
+      await (await saveButton(loader)).click();
+
+      const update = httpTesting.expectOne({ method: 'PUT', url: BUDGET_URL });
+      expect(update.request.body).toStrictEqual<UpdateBudgetRequest>({
+        monthlyLimit: 100,
+        budgetWarningPercent: 0,
+        budgetAlarmPercent: 100,
+      });
+      update.flush({
+        ...BUDGET,
+        monthlyLimit: '100.00',
+        budgetWarningPercent: '0.00',
+      } satisfies BudgetResponse);
+      await fixture.whenStable();
+      httpTesting.expectOne({ method: 'GET', url: TOTALS_URL }).flush(NO_TOTALS);
+      await fixture.whenStable();
+    });
+
+    // The same share typed another way ("80,00" for 80%) is no change.
+    it('keeps "Zapisz" off for a threshold typed back as the same share', async () => {
+      const { loader } = await createPage();
+      const warningField = await fieldIn(loader, WARNING_LABEL);
+
+      await warningField.input.setValue('75');
+      expect(await (await saveButton(loader)).isDisabled()).toBe(false);
+
+      await warningField.input.setValue('80,00');
+      expect(await (await saveButton(loader)).isDisabled()).toBe(true);
+    });
+
+    // A rename or a delete reads the list again, which would drop the typed thresholds too.
+    it('turns the category icons off while a threshold has an unsaved change', async () => {
+      const { loader } = await createPage(WITH_OWN);
+      const alarmField = await fieldIn(loader, ALARM_LABEL);
+
+      await alarmField.input.setValue('90');
+      expect(await (await iconButton(loader, RENAME_GYM)).isDisabled()).toBe(true);
+      expect(await (await iconButton(loader, DELETE_GYM)).isDisabled()).toBe(true);
+
+      await alarmField.input.setValue('100');
+      expect(await (await iconButton(loader, RENAME_GYM)).isDisabled()).toBe(false);
+    });
   });
 
   // 400: a category of the form is gone (another tab deleted it), nothing was saved; the list is

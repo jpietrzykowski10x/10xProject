@@ -1,6 +1,7 @@
 // S-08: the bar of a monthly limit, shared by the cost totals column (navy) and /dashboard (light).
-// The block gets the fill colour of its state: $fill below 80% of the limit, orange from 80% up to
-// exactly the limit, red only above it (S-19), the alert tokens shared by every view. The text
+// The block gets the fill colour of its state: $fill below the account's warning threshold, orange
+// from it up to the alarm threshold or exactly the limit, red above the alarm threshold (S-20) or the
+// limit (S-19), the alert tokens shared by every view. The text
 // under the bar says the share and the state in words, so the colour is never the only sign.
 // $block is the BEM block of the markup (".totals__budget", ".dashboard__budget"), with the
 // elements -bar, -fill, -text, -usage and -note.
@@ -18,6 +19,7 @@
     --budget-bar-fill: var(--st-alert-warning);
   }
 
+  #{$block}[data-alert='alarm'],
   #{$block}[data-alert='exceeded'] {
     --budget-bar-fill: var(--st-alert-danger);
   }

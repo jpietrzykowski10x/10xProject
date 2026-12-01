@@ -69,6 +69,12 @@
   min-width: 0;
 }
 
+// S-20: the two limit alert thresholds like the defaults, under a heading of their own; from 840px
+// in one row that never wraps (the fields narrow instead).
+.budget__thresholds {
+  flex-wrap: nowrap;
+}
+
 // S-08: the sum of the category limits above the overall limit; a hint, so the warning tint, not
 // the error colours.
 .budget__hint {
@@ -159,7 +165,8 @@
   margin-top: 16px;
 }
 
-.budget__new-category-title {
+.budget__new-category-title,
+.budget__box-title {
   margin: 0 0 12px;
   font: var(--mat-sys-title-small);
   font-weight: 600;
@@ -229,6 +236,11 @@
 
   .budget__default {
     flex-basis: 100%;
+  }
+
+  // One threshold under the other, both the full width.
+  .budget__thresholds {
+    flex-wrap: wrap;
   }
 
   // One column: the name above its two fields.

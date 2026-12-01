@@ -8,10 +8,12 @@ import type { BudgetAlert, CategoryCostTotal } from './subscription.types';
 // The level of the shared warning icon (S-07): orange `reached`, red `exceeded`, or no icon.
 export type AlertLevel = 'none' | 'reached' | 'exceeded';
 
-// From 80% up to exactly the limit is orange (still within the budget); only above it is red (S-19).
+// From the warning threshold up to the alarm threshold, or exactly the limit, is orange (still within
+// the budget); above the alarm threshold (S-20) or above the limit (S-19) is red.
 const BUDGET_LEVEL: Record<BudgetAlert, AlertLevel> = {
   none: 'none',
   near: 'reached',
+  alarm: 'exceeded',
   reached: 'reached',
   exceeded: 'exceeded',
 };
@@ -22,7 +24,7 @@ function moreSevere(a: AlertLevel, b: AlertLevel): AlertLevel {
   return SEVERITY[b] > SEVERITY[a] ? b : a;
 }
 
-// The icon level of a budget alert: near and reached → orange, exceeded → red.
+// The icon level of a budget alert: near and reached → orange, alarm and exceeded → red.
 export function budgetAlertLevel(alert: BudgetAlert): AlertLevel {
   return BUDGET_LEVEL[alert];
 }

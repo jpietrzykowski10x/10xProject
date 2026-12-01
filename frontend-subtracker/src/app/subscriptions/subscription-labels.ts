@@ -213,6 +213,8 @@ export function duplicateWarningsSummary(categories: readonly CategoryCostTotal[
 // S-08: the state of a monthly limit in words, so colour is never the only information.
 export const BUDGET_ALERT_LABELS: Record<Exclude<BudgetAlert, 'none'>, string> = {
   near: 'Zbliżasz się do limitu',
+  // S-20: above the account's alarm threshold, yet not above the limit.
+  alarm: 'Przekroczono próg alarmowy',
   reached: 'Wykorzystano limit',
   exceeded: 'Przekroczono limit',
 };
@@ -225,6 +227,13 @@ export function budgetAlertNote(alert: BudgetAlert): string | null {
 // An API amount in the Polish number format of `locale` ("1233.87" → "1 233,87").
 function formatAmount(amount: string, locale: string): string {
   return formatNumber(Number(amount), locale, '1.2-2');
+}
+
+// S-20: an alert threshold in the API's format in the Polish number format of `locale`, without
+// trailing zeros ("90.00" → "90", "92.50" → "92,5", "92.25" → "92,25"); the form fields of /budget
+// show it the same way.
+export function formatPercent(percent: string, locale: string): string {
+  return formatNumber(Number(percent), locale, '1.0-2');
 }
 
 // "170,00 z 200,00 zł (85%)": the spending against a limit, the share rounded down (99.9% shows
@@ -259,13 +268,18 @@ const NEAR_FORMS = {
   many: 'kategorii zbliża się',
 };
 
-// The spoken limit state of the categories: "1 kategoria przekroczyła limit, 2 kategorie zbliżają
-// się do limitu"; null when no category is close to its limit.
+// The spoken limit state of the categories, from the most severe: "1 kategoria przekroczyła limit,
+// 1 kategoria przekroczyła próg alarmowy, 2 kategorie zbliżają się do limitu"; null when no
+// category is close to its limit.
 export function budgetAlertsSummary(categories: readonly CategoryCostTotal[]): string | null {
   const parts: string[] = [];
   const exceeded = countBudgetAlerts(categories, 'exceeded');
   if (exceeded > 0) {
     parts.push(`${exceeded} ${polishPlural(exceeded, EXCEEDED_FORMS)} limit`);
+  }
+  const alarm = countBudgetAlerts(categories, 'alarm');
+  if (alarm > 0) {
+    parts.push(`${alarm} ${polishPlural(alarm, EXCEEDED_FORMS)} próg alarmowy`);
   }
   const reached = countBudgetAlerts(categories, 'reached');
   if (reached > 0) {
@@ -316,14 +330,19 @@ export function budgetBar(totals: CostTotals, locale: string): BudgetBar | null 
 }
 
 // S-19: one line of the budget forecast in the subscription form, for the overall limit or the
-// limit of the chosen category: orange from 80% up to exactly the limit with the share ("Po zapisie
-// wykorzystasz 85% limitu całościowego (170,00 z 200,00 zł)."), red above it with the whole
-// excess after the save ("Po zapisie przekroczysz limit kategorii Rozrywka o 30,00 zł (…)."),
-// null below 80%. The level is the colour of the alert, the same as everywhere else.
+// limit of the chosen category: orange from the account's warning threshold up to its alarm
+// threshold or exactly the limit, with the share ("Po zapisie wykorzystasz 85% limitu całościowego
+// (170,00 z 200,00 zł)."); red above the limit with the whole excess after the save ("Po zapisie
+// przekroczysz limit kategorii Rozrywka o 30,00 zł (…)."); S-20: red above the alarm threshold
+// (`alarmPercent`, in the API's format) with the threshold and the share ("Po zapisie przekroczysz
+// próg alarmowy (90%) limitu całościowego: wykorzystasz 95% (95,00 z 100,00 zł)."); null below the
+// warning threshold. The level is the colour of the alert, the same as everywhere else; the share
+// is rounded down.
 export function forecastNote(
   kind: 'overall' | 'category',
   forecast: LimitForecast,
   categoryName: string | null,
+  alarmPercent: string,
   locale: string,
 ): { level: Exclude<AlertLevel, 'none'>; text: string } | null {
   const level = budgetAlertLevel(forecast.alert);
@@ -332,6 +351,16 @@ export function forecastNote(
   }
   const usage = `(${formatAmount(forecast.monthlyAfter, locale)} z ${formatAmount(forecast.limit, locale)} zł)`;
   const category = categoryName === null ? '' : ` ${categoryName}`;
+  const ofLimit = kind === 'overall' ? 'limitu całościowego' : `limitu kategorii${category}`;
+  const percent = budgetUsagePercent(forecast.monthlyAfter, forecast.limit);
+  const share = percent === null ? '' : `${percent}% `;
+  if (forecast.alert === 'alarm') {
+    const threshold = formatPercent(alarmPercent, locale);
+    return {
+      level,
+      text: `Po zapisie przekroczysz próg alarmowy (${threshold}%) ${ofLimit}: wykorzystasz ${share}${usage}.`,
+    };
+  }
   if (level === 'exceeded') {
     const limit = kind === 'overall' ? 'limit całościowy' : `limit kategorii${category}`;
     return {
@@ -339,8 +368,5 @@ export function forecastNote(
       text: `Po zapisie przekroczysz ${limit} o ${formatAmount(forecast.overBy, locale)} zł ${usage}.`,
     };
   }
-  const limit = kind === 'overall' ? 'limitu całościowego' : `limitu kategorii${category}`;
-  const percent = budgetUsagePercent(forecast.monthlyAfter, forecast.limit);
-  const share = percent === null ? '' : `${percent}% `;
-  return { level, text: `Po zapisie wykorzystasz ${share}${limit} ${usage}.` };
+  return { level, text: `Po zapisie wykorzystasz ${share}${ofLimit} ${usage}.` };
 }
