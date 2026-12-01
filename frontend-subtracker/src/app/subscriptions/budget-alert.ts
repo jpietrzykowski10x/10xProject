@@ -8,10 +8,12 @@ import type { BudgetAlert, CategoryCostTotal } from './subscription.types';
 // The level of the shared warning icon (S-07): orange `reached`, red `exceeded`, or no icon.
 export type AlertLevel = 'none' | 'reached' | 'exceeded';
 
-// From 80% up to exactly the limit is orange (still within the budget); only above it is red (S-19).
+// From the warning threshold up to the alarm threshold, or exactly the limit, is orange (still within
+// the budget); above the alarm threshold (S-20) or above the limit (S-19) is red.
 const BUDGET_LEVEL: Record<BudgetAlert, AlertLevel> = {
   none: 'none',
   near: 'reached',
+  alarm: 'exceeded',
   reached: 'reached',
   exceeded: 'exceeded',
 };
@@ -22,7 +24,7 @@ function moreSevere(a: AlertLevel, b: AlertLevel): AlertLevel {
   return SEVERITY[b] > SEVERITY[a] ? b : a;
 }
 
-// The icon level of a budget alert: near and reached → orange, exceeded → red.
+// The icon level of a budget alert: near and reached → orange, alarm and exceeded → red.
 export function budgetAlertLevel(alert: BudgetAlert): AlertLevel {
   return BUDGET_LEVEL[alert];
 }
@@ -57,6 +59,20 @@ export function budgetUsagePercent(spent: string, limit: string): number | null 
     return null;
   }
   return Math.floor((spentGrosze * 100) / limitGrosze);
+}
+
+// S-20: the share of the limit over an alarm threshold, in hundredths of a percent rounded up, so
+// it always reads above the threshold it crossed (185,01 of 200 zł over 92,5% → 92,51%, never
+// 92,5%); below the limit at most 99,99%, so it never reads as the whole limit. Null for a limit of
+// 0 or an amount not in the API's format.
+export function alarmUsageHundredths(spent: string, limit: string): number | null {
+  const spentGrosze = toGrosze(spent);
+  const limitGrosze = toGrosze(limit);
+  if (spentGrosze === null || limitGrosze === null || limitGrosze === 0) {
+    return null;
+  }
+  const hundredths = Math.ceil((spentGrosze * 10000) / limitGrosze);
+  return spentGrosze < limitGrosze ? Math.min(hundredths, 9999) : hundredths;
 }
 
 // How full the budget bar is, 0–100: the share of the limit, capped at a full bar. With a limit of

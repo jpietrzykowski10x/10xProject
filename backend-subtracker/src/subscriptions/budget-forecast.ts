@@ -1,6 +1,8 @@
 import { fromGrosze, toGrosze } from '../shared/money/grosze.js';
-import { BudgetAlert, budgetAlert } from './budget-alert.js';
+import { BudgetAlert, type BudgetAlertThresholds } from './budget-alert.js';
 import {
+  alertOf,
+  alertThresholdsOf,
   COUNTED_STATUSES,
   monthlyGrosze,
   type UserBudgetSettings,
@@ -30,18 +32,22 @@ export interface ForecastCandidate {
 
 type ForecastLimits = Pick<
   UserBudgetSettings,
-  'monthlyLimit' | 'limitByCategory'
+  | 'monthlyLimit'
+  | 'limitByCategory'
+  | 'budgetWarningPercent'
+  | 'budgetAlarmPercent'
 >;
 
 function limitForecast(
   spentGrosze: number,
   limit: string | null,
+  thresholds: BudgetAlertThresholds,
 ): LimitForecast | null {
   if (limit === null) {
     return null;
   }
   const limitGrosze = toGrosze(limit);
-  const alert = budgetAlert(spentGrosze, limitGrosze);
+  const alert = alertOf(spentGrosze, limit, thresholds);
   return {
     limit,
     monthlyAfter: fromGrosze(spentGrosze),
@@ -54,7 +60,8 @@ function limitForecast(
 
 // S-19 (FR-012): the state of the overall limit and of the candidate's category limit after the
 // save. The sums and the alert come from the same functions as the cost totals (monthlyGrosze,
-// COUNTED_STATUSES, budgetAlert), so the forecast and the alert after the save always agree. It
+// COUNTED_STATUSES, budgetAlert, the account's alert thresholds), so the forecast and the alert
+// after the save always agree; the thresholds go back too, for the form's text (S-20). It
 // describes the state after the save, whatever it was before: a candidate that is not counted
 // (cancelled) adds nothing, yet an exceeded budget is still forecast as exceeded.
 export function budgetForecast(
@@ -75,14 +82,18 @@ export function budgetForecast(
     }
   }
 
+  const thresholds = alertThresholdsOf(limits);
   return {
-    overall: limitForecast(overall, limits.monthlyLimit),
+    overall: limitForecast(overall, limits.monthlyLimit, thresholds),
     category:
       candidate.categoryId === null
         ? null
         : limitForecast(
             inCategory,
             limits.limitByCategory.get(candidate.categoryId) ?? null,
+            thresholds,
           ),
+    budgetWarningPercent: limits.budgetWarningPercent,
+    budgetAlarmPercent: limits.budgetAlarmPercent,
   };
 }

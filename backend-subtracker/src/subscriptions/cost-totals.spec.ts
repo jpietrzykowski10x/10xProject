@@ -18,13 +18,15 @@ const category = (id: string, name: string): CategoryResponse => ({
   isDefault: false,
 });
 
-// No stored settings: every category has the default of 3 (DEFAULT_DUPLICATE_THRESHOLD) and no
-// limit applies.
+// No stored settings: every category has the default of 3 (DEFAULT_DUPLICATE_THRESHOLD), no
+// limit applies and the alert thresholds are the defaults of 80% and 100%.
 const NO_SETTINGS: UserBudgetSettings = {
   defaultThreshold: 3,
   byCategory: new Map(),
   monthlyLimit: null,
   limitByCategory: new Map(),
+  budgetWarningPercent: '80.00',
+  budgetAlarmPercent: '100.00',
 };
 
 const STREAMING = category('c1', 'Streaming');
@@ -415,6 +417,39 @@ describe('costTotals', () => {
         budgetAlert: BudgetAlert.REACHED,
       },
       { name: 'Muzyka', monthlyLimit: null, budgetAlert: BudgetAlert.NONE },
+    ]);
+  });
+
+  // The oracle is the S-20 plan (phase 1 item 6): with thresholds of 60% and 90%, 95.00 zł of
+  // 100.00 zł is over the alarm threshold, both for the overall limit and a category limit.
+  it('uses the account thresholds for the overall and every category limit', () => {
+    const totals = costTotals(
+      [
+        row('95.00', BillingCycle.MONTHLY, PRACA),
+        row('65.00', BillingCycle.MONTHLY, STREAMING),
+      ],
+      {
+        ...NO_SETTINGS,
+        monthlyLimit: '200.00',
+        limitByCategory: new Map([
+          [PRACA.id, '100.00'],
+          [STREAMING.id, '100.00'],
+        ]),
+        budgetWarningPercent: '60.00',
+        budgetAlarmPercent: '90.00',
+      },
+    );
+
+    // 160.00 of 200.00 = 80%: from 60% up to 90% near
+    expect(totals.budgetAlert).toBe(BudgetAlert.NEAR);
+    expect(
+      totals.categories.map(({ category: { name }, budgetAlert }) => ({
+        name,
+        budgetAlert,
+      })),
+    ).toEqual([
+      { name: 'Praca', budgetAlert: BudgetAlert.ALARM },
+      { name: 'Streaming', budgetAlert: BudgetAlert.NEAR },
     ]);
   });
 

@@ -12,10 +12,13 @@ export type PaymentMethod =
 // The duplicate warning of a category in the cost totals (S-07), from the least to the most severe.
 export type DuplicateWarning = 'none' | 'reached' | 'exceeded';
 
-// S-08 (backend budget-alert.ts): how a monthly sum compares with its monthly limit. `none` without
-// a limit, with nothing spent or below 80% of it; `near` from 80% up to just below the limit;
-// `reached` at exactly the limit; `exceeded` above it (with a limit of 0, from the first grosz).
-export type BudgetAlert = 'none' | 'near' | 'reached' | 'exceeded';
+// S-08/S-20 (backend budget-alert.ts): how a monthly sum compares with its monthly limit, by the
+// account's alert thresholds (a warning and an alarm share of the limit, budget/budget.types.ts).
+// `none` without a limit, with nothing spent or below the warning threshold; `near` from the
+// warning threshold up; `alarm` above the alarm threshold yet not above the limit; `reached` at
+// exactly the limit (possible only with an alarm threshold of 100%); `exceeded` above the limit
+// (with a limit of 0, from the first grosz).
+export type BudgetAlert = 'none' | 'near' | 'alarm' | 'reached' | 'exceeded';
 
 // The orders of GET /subscriptions (backend SubscriptionSort, FR-016). The default groups by status
 // and then takes the nearest date; every other one starts with its own key and falls back to the
@@ -130,10 +133,13 @@ export interface LimitForecast {
 }
 
 // GET /subscriptions/forecast: null for a limit that is not set (or a category the account cannot
-// use).
+// use). S-20: the account's alert thresholds in the API's format ("80.00", "92.50") come along, so
+// the form can name the alarm threshold a save goes over.
 export interface BudgetForecast {
   overall: LimitForecast | null;
   category: LimitForecast | null;
+  budgetWarningPercent: string;
+  budgetAlarmPercent: string;
 }
 
 // The query of GET /subscriptions/forecast: the form's fields that change the sums, the amount in

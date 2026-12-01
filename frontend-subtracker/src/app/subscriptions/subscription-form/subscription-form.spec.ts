@@ -819,7 +819,35 @@ describe('SubscriptionForm budget forecast', () => {
     expect(region?.querySelectorAll('.form__forecast')).toHaveLength(2);
   });
 
-  it('shows nothing below 80% of a limit', async () => {
+  // S-20. The oracle is the plan: above the account's alarm threshold, yet within the limit, the
+  // note is red and names the threshold of the answer.
+  it('shows the alarm threshold of the answer in red', async () => {
+    await createLoadedForm(null, 0);
+    await pick(CATEGORY_FIELD, CATEGORY.name);
+    await typeInto(AMOUNT, '43,00');
+    await settle();
+
+    lastForecast().flush({
+      overall: { limit: '100.00', monthlyAfter: '95.00', alert: 'alarm', overBy: '0.00' },
+      category: { limit: '200.00', monthlyAfter: '185.01', alert: 'alarm', overBy: '0.00' },
+      budgetWarningPercent: '60.00',
+      budgetAlarmPercent: '92.50',
+    });
+    await settle();
+
+    expect(notes()).toEqual([
+      {
+        level: 'exceeded',
+        text: 'Po zapisie przekroczysz próg alarmowy (92,5%) limitu całościowego: wykorzystasz 95% (95,00 z 100,00 zł).',
+      },
+      {
+        level: 'exceeded',
+        text: 'Po zapisie przekroczysz próg alarmowy (92,5%) limitu kategorii Rozrywka: wykorzystasz 92,51% (185,01 z 200,00 zł).',
+      },
+    ]);
+  });
+
+  it('shows nothing below the warning threshold of a limit', async () => {
     await createLoadedForm(null, 0);
     await pick(CATEGORY_FIELD, CATEGORY.name);
     await typeInto(AMOUNT, '43,00');

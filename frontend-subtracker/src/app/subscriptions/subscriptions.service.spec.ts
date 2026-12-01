@@ -70,7 +70,12 @@ describe('SubscriptionsService forecast', () => {
 
   it('asks GET /subscriptions/forecast with the fields and answers with the forecast', async () => {
     const { service, httpTesting } = setUp();
-    const forecast: BudgetForecast = { overall: null, category: null };
+    const forecast: BudgetForecast = {
+      overall: null,
+      category: null,
+      budgetWarningPercent: '80.00',
+      budgetAlarmPercent: '100.00',
+    };
 
     const answer = firstValueFrom(
       service.forecast({

@@ -60,12 +60,60 @@ describe('forecastNote', () => {
       'Po zapisie wykorzystasz 100% limitu kategorii Rozrywka (200,00 z 200,00 zł).',
     ],
   ] as const)('says a %s limit %j as %j', (kind, forecast, name, level, text) => {
-    expect(forecastNote(kind, forecast, name, 'pl-PL')).toEqual({ level, text });
+    expect(forecastNote(kind, forecast, name, '100.00', 'pl-PL')).toEqual({ level, text });
   });
 
-  it('says nothing below 80% of the limit', () => {
-    expect(forecastNote('overall', forecastOf('none', '100.00'), null, 'pl-PL')).toBeNull();
+  it('says nothing below the warning threshold of the limit', () => {
+    expect(
+      forecastNote('overall', forecastOf('none', '100.00'), null, '100.00', 'pl-PL'),
+    ).toBeNull();
   });
+
+  // The oracle is the S-20 plan (phase 2): red above the alarm threshold, with the threshold in the
+  // Polish format without trailing zeros, and the share up to two decimals rounded up (F1 of the
+  // review: it always reads above the threshold, at most 99,99% below the limit) and a no-break
+  // space before "zł".
+  it.each([
+    [
+      'overall',
+      forecastOf('alarm', '95.00', '100.00'),
+      null,
+      '90.00',
+      'Po zapisie przekroczysz próg alarmowy (90%) limitu całościowego: wykorzystasz 95% (95,00 z 100,00 zł).',
+    ],
+    [
+      'category',
+      forecastOf('alarm', '185.01', '200.00'),
+      'Rozrywka',
+      '92.50',
+      // 18501 × 10000 / 20000 = 9250.5 → 9251 hundredths
+      'Po zapisie przekroczysz próg alarmowy (92,5%) limitu kategorii Rozrywka: wykorzystasz 92,51% (185,01 z 200,00 zł).',
+    ],
+    [
+      'overall',
+      forecastOf('alarm', '1999.99', '2000.00'),
+      null,
+      '92.25',
+      // 199999 × 10000 / 200000 = 9999.95 → 10000, below the limit capped at 9999
+      'Po zapisie przekroczysz próg alarmowy (92,25%) limitu całościowego: wykorzystasz 99,99% (1 999,99 z 2 000,00 zł).',
+    ],
+    [
+      'overall',
+      forecastOf('alarm', '90.01', '100.00'),
+      null,
+      '90.00',
+      // just over the threshold: 9001 hundredths, never 90%
+      'Po zapisie przekroczysz próg alarmowy (90%) limitu całościowego: wykorzystasz 90,01% (90,01 z 100,00 zł).',
+    ],
+  ] as const)(
+    'says a %s alarm %j of %j at the threshold %j',
+    (kind, forecast, name, alarm, text) => {
+      expect(forecastNote(kind, forecast, name, alarm, 'pl-PL')).toEqual({
+        level: 'exceeded',
+        text,
+      });
+    },
+  );
 });
 
 function category(
@@ -96,6 +144,8 @@ describe('budgetAlertLevel', () => {
   it.each([
     ['none', 'none'],
     ['near', 'reached'],
+    // S-20: above the alarm threshold, red like an exceeded limit.
+    ['alarm', 'exceeded'],
     ['reached', 'reached'],
     ['exceeded', 'exceeded'],
   ] as const)('shows %j at the icon level %j', (alert, expected) => {
@@ -114,6 +164,7 @@ describe('categoryAlertLevel', () => {
     ['reached', 'reached', 'reached'],
     ['exceeded', 'near', 'exceeded'],
     ['none', 'exceeded', 'exceeded'],
+    ['reached', 'alarm', 'exceeded'],
   ] as const)('takes duplicates %j and limit %j as %j', (duplicate, budget, expected) => {
     expect(categoryAlertLevel(category(duplicate, budget))).toBe(expected);
   });
@@ -235,6 +286,7 @@ describe('budgetAlertNote', () => {
   it.each([
     ['none', null],
     ['near', 'Zbliżasz się do limitu'],
+    ['alarm', 'Przekroczono próg alarmowy'],
     ['reached', 'Wykorzystano limit'],
     ['exceeded', 'Przekroczono limit'],
   ] as const)('describes %j as %j', (alert, expected) => {
@@ -253,6 +305,14 @@ describe('budgetAlertsSummary', () => {
     [
       ['near', 'exceeded', 'none', 'near', 'reached'],
       '1 kategoria przekroczyła limit, 1 kategoria wykorzystała limit, 2 kategorie zbliżają się do limitu',
+    ],
+    // S-20: the alarm threshold between an exceeded and a reached limit.
+    [['alarm'], '1 kategoria przekroczyła próg alarmowy'],
+    [['alarm', 'alarm'], '2 kategorie przekroczyły próg alarmowy'],
+    [Array(5).fill('alarm'), '5 kategorii przekroczyło próg alarmowy'],
+    [
+      ['near', 'reached', 'alarm', 'exceeded'],
+      '1 kategoria przekroczyła limit, 1 kategoria przekroczyła próg alarmowy, 1 kategoria wykorzystała limit, 1 kategoria zbliża się do limitu',
     ],
   ] as const)('says %j as %j', (alerts, expected) => {
     expect(budgetAlertsSummary(alerts.map((alert: BudgetAlert) => category('none', alert)))).toBe(

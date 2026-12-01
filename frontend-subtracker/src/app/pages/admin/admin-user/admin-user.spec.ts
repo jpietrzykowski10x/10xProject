@@ -52,6 +52,8 @@ function detail(user: Partial<AdminUserSummary> = {}): AdminUserDetail {
     budget: {
       defaultDuplicateThreshold: 3,
       monthlyLimit: '200.00',
+      budgetWarningPercent: '80.00',
+      budgetAlarmPercent: '100.00',
       categories: [
         {
           category: { id: 'category-1', name: 'Rozrywka', isDefault: true },

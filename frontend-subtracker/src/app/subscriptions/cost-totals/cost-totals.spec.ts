@@ -289,6 +289,15 @@ describe('CostTotals', () => {
       ['near', '170.00', 'reached', 'Zbliżasz się do limitu', '85', '170,00 z 200,00 zł (85%)'],
       // exactly the limit is still orange (S-19)
       ['reached', '200.00', 'reached', 'Wykorzystano limit', '100', '200,00 z 200,00 zł (100%)'],
+      // S-20: above the account's alarm threshold, yet within the limit, is red
+      [
+        'alarm',
+        '190.00',
+        'exceeded',
+        'Przekroczono próg alarmowy',
+        '95',
+        '190,00 z 200,00 zł (95%)',
+      ],
       // 25000 of 20000 gr = 125%, the bar stays full
       ['exceeded', '250.00', 'exceeded', 'Przekroczono limit', '100', '250,00 z 200,00 zł (125%)'],
     ] as const)(
@@ -333,6 +342,21 @@ describe('CostTotals', () => {
       expect(text(warning)).toBe('Przekroczono limit');
       expect(warning.getAttribute('data-alert')).toBe('exceeded');
       expect(rows[1].querySelectorAll('.totals__category-warning')).toHaveLength(0);
+    });
+
+    // S-20: the alarm threshold of the account is red, with its own words.
+    it('marks a category over the alarm threshold in red', async () => {
+      const host = await flush({
+        ...EXAMPLE,
+        categories: [{ ...streaming, monthlyLimit: '50.00', budgetAlert: 'alarm' }],
+      });
+
+      const row = host.querySelector('.totals__category');
+      expect(row?.getAttribute('data-warning')).toBe('exceeded');
+      const warning = row?.querySelector('.totals__category-warning');
+      expect(text(warning)).toBe('Przekroczono próg alarmowy');
+      expect(warning?.getAttribute('data-alert')).toBe('alarm');
+      expect(host.querySelector('summary')?.getAttribute('data-warning')).toBe('exceeded');
     });
 
     it('marks a category close to its limit in orange', async () => {

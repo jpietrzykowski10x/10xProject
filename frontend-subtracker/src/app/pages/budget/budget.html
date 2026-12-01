@@ -3,8 +3,9 @@
     <h1 class="budget__title">Budżet</h1>
     <p class="budget__intro">
       Ostrzeżemy Cię, gdy liczba aktywnych subskrypcji w kategorii osiągnie próg (pomarańczowe) albo
-      go przekroczy (czerwone), a także gdy miesięczne wydatki dojdą do 80% limitu (pomarańczowe)
-      albo go przekroczą (czerwone). Puste pole limitu oznacza brak limitu.
+      go przekroczy (czerwone), a także gdy miesięczne wydatki dojdą do progu ostrzeżenia
+      (pomarańczowe) albo przekroczą próg alarmowy (czerwone). Progi ustawisz poniżej, domyślnie to
+      80% i 100% limitu. Puste pole limitu oznacza brak limitu.
     </p>
 
     <!-- The live region is always there, so a message put into it is announced. -->
@@ -29,8 +30,8 @@
     } @else {
       <!-- mat-error shows after a field is left or the form is submitted, and Material links it to
            the field through aria-describedby. -->
-      <!-- Two white panels of one form, the defaults and the categories; "Zapisz" under the list
-           saves every change of both. -->
+      <!-- Three white panels of one form, the defaults, the limit alert thresholds and the
+           categories; "Zapisz" under the list saves every change of all three. -->
       <form class="budget__form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
         <div class="budget__box budget__defaults">
           <mat-form-field class="budget__default" subscriptSizing="dynamic">
@@ -58,6 +59,55 @@
             <mat-hint>Puste pole: brak limitu.</mat-hint>
             <mat-error>Podaj kwotę od 0 do 99 999,99 zł albo zostaw pole puste.</mat-error>
           </mat-form-field>
+        </div>
+
+        <!-- S-20: the account's limit alert thresholds, the same for the overall limit and every
+             category limit; a change of either sends both. The error of the pair (warning not below
+             alarm) shows at both fields, so it is announced on whichever field the user is on. A
+             fieldset with a legend, like the categories below. -->
+        @let thresholds = form.controls.alertThresholds.controls;
+        <div class="budget__box">
+          <fieldset class="budget__group">
+            <legend class="budget__box-title">Progi alertu limitu</legend>
+            <div class="budget__defaults budget__thresholds">
+              <mat-form-field class="budget__default" subscriptSizing="dynamic">
+                <mat-label>Próg ostrzeżenia (%)</mat-label>
+                <input
+                  matInput
+                  inputmode="decimal"
+                  autocomplete="off"
+                  [formControl]="thresholds.warning"
+                  [errorStateMatcher]="thresholdErrorState"
+                />
+                <mat-hint>Pomarańczowy alert od tej części limitu.</mat-hint>
+                <mat-error>
+                  @if (thresholds.warning.invalid) {
+                    Podaj liczbę od 0 do 100 (najwyżej 2 miejsca po przecinku).
+                  } @else {
+                    Próg ostrzeżenia musi być niższy niż próg alarmowy.
+                  }
+                </mat-error>
+              </mat-form-field>
+              <mat-form-field class="budget__default" subscriptSizing="dynamic">
+                <mat-label>Próg alarmowy (%)</mat-label>
+                <input
+                  matInput
+                  inputmode="decimal"
+                  autocomplete="off"
+                  [formControl]="thresholds.alarm"
+                  [errorStateMatcher]="thresholdErrorState"
+                />
+                <mat-hint>Czerwony alert powyżej tej części limitu.</mat-hint>
+                <mat-error>
+                  @if (thresholds.alarm.invalid) {
+                    Podaj liczbę od 0 do 100 (najwyżej 2 miejsca po przecinku).
+                  } @else {
+                    Próg alarmowy musi być wyższy niż próg ostrzeżenia.
+                  }
+                </mat-error>
+              </mat-form-field>
+            </div>
+          </fieldset>
         </div>
 
         <!-- S-17: the icons of an own category and "Nowa kategoria" are off while the form has

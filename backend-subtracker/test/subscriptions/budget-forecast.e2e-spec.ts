@@ -50,6 +50,41 @@ describe('Subscriptions — budget forecast (e2e)', () => {
     expect(await getForecast(cookie, forecastQuery())).toEqual({
       overall: null,
       category: null,
+      budgetWarningPercent: '80.00',
+      budgetAlarmPercent: '100.00',
+    });
+  });
+
+  // S-20: the forecast uses the account's thresholds and gives them back for the form's text.
+  // 85 zł counted plus 10 zł from the form = 95 of 100 zł: over the alarm threshold of 90%.
+  it('forecasts by the account thresholds and gives them back', async () => {
+    const { cookie } = await signIn();
+    await postSubscription(
+      cookie,
+      subscriptionBody({ categoryId: STREAMING_ID, amount: 85 }),
+    ).expect(201);
+    await putBudget(cookie, {
+      monthlyLimit: 100,
+      budgetWarningPercent: 60,
+      budgetAlarmPercent: 90,
+      categories: [{ categoryId: STREAMING_ID, monthlyLimit: 100 }],
+    }).expect(200);
+
+    expect(await getForecast(cookie, forecastQuery())).toEqual({
+      overall: {
+        limit: '100.00',
+        monthlyAfter: '95.00',
+        alert: 'alarm',
+        overBy: '0.00',
+      },
+      category: {
+        limit: '100.00',
+        monthlyAfter: '95.00',
+        alert: 'alarm',
+        overBy: '0.00',
+      },
+      budgetWarningPercent: '60.00',
+      budgetAlarmPercent: '90.00',
     });
   });
 
@@ -85,6 +120,8 @@ describe('Subscriptions — budget forecast (e2e)', () => {
         alert: 'exceeded',
         overBy: '50.00',
       },
+      budgetWarningPercent: '80.00',
+      budgetAlarmPercent: '100.00',
     });
   });
 

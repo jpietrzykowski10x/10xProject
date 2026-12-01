@@ -201,20 +201,26 @@ export class SubscriptionForm implements OnInit {
   // S-19: the state of the limits after the save, null while the fields are incomplete, before
   // the first answer or after a failed read.
   private readonly forecastState = signal<ForecastState | null>(null);
-  // The overall limit first, then the category limit; nothing below 80% of a limit.
+  // The overall limit first, then the category limit; nothing below the account's warning
+  // threshold of a limit. S-20: the alarm threshold of the answer names the threshold a save goes
+  // over.
   protected readonly forecastNotes = computed(() => {
     const state = this.forecastState();
     if (state === null) {
       return [];
     }
-    const { overall, category } = state.forecast;
+    const { overall, category, budgetAlarmPercent } = state.forecast;
     const categoryName =
       this.categories().find((item) => item.id === state.query.categoryId)?.name ??
       this.subscription()?.category.name ??
       null;
     return [
-      overall === null ? null : forecastNote('overall', overall, null, this.locale),
-      category === null ? null : forecastNote('category', category, categoryName, this.locale),
+      overall === null
+        ? null
+        : forecastNote('overall', overall, null, budgetAlarmPercent, this.locale),
+      category === null
+        ? null
+        : forecastNote('category', category, categoryName, budgetAlarmPercent, this.locale),
     ].filter((note) => note !== null);
   });
 
