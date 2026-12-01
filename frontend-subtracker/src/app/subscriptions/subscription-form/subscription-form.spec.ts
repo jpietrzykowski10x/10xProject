@@ -782,6 +782,20 @@ describe('SubscriptionForm budget forecast', () => {
     request.flush({ overall: null, category: null });
   });
 
+  it('sends one read for several changes inside the pause, with the latest values', async () => {
+    await createLoadedForm(null, 300);
+    await pick(CATEGORY_FIELD, CATEGORY.name);
+    await typeInto(AMOUNT, '43,00');
+    await typeInto(AMOUNT, '44,00');
+    await typeInto(AMOUNT, '45,00');
+    await settle(400);
+
+    const requests = httpTesting.match(isForecast);
+    expect(requests).toHaveLength(1);
+    expect(paramsOf(requests[0])['amount']).toBe('45.00');
+    requests[0].flush({ overall: null, category: null });
+  });
+
   it('shows the overall limit in orange and the category limit in red, in that order', async () => {
     await createLoadedForm(null, 0);
     await pick(CATEGORY_FIELD, CATEGORY.name);
@@ -821,7 +835,8 @@ describe('SubscriptionForm budget forecast', () => {
   });
 
   it('asks for the edited subscription right away, with its id', async () => {
-    await createLoadedForm(SAVED, 0);
+    // A pause far longer than the test: the first forecast of an opened edit does not wait for it.
+    await createLoadedForm(SAVED, 60_000);
     await settle();
 
     const request = lastForecast();

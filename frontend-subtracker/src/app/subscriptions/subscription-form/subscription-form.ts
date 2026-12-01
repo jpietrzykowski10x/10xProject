@@ -242,24 +242,32 @@ export class SubscriptionForm implements OnInit {
       .subscribe(() => this.form.controls.nextBillingDate.updateValueAndValidity());
     // S-19: the budget forecast follows the fields that change the sums. Incomplete fields clear it
     // at once; otherwise one read after the pause, a newer value cancels an older read, and a
-    // failure is reported and shows nothing (no retry). It never touches the save.
+    // failure is reported and shows nothing (no retry). It never touches the save. The first
+    // complete query of an edited subscription (its saved values, set in ngOnInit) goes at once:
+    // nobody is typing yet.
+    let asked = false;
     this.form.valueChanges
       .pipe(
         startWith(null),
         map(() => this.forecastQuery()),
         distinctUntilChanged(sameQuery),
-        switchMap((query) =>
-          query === null
-            ? of(null)
-            : timer(this.forecastDebounceMs).pipe(
-                switchMap(() => this.subscriptions.forecast(query)),
-                map((forecast) => ({ query, forecast })),
-                catchError((error: unknown) => {
-                  this.reporter.report('SubscriptionForm', error);
-                  return of(null);
-                }),
-              ),
-        ),
+        switchMap((query) => {
+          if (query === null) {
+            return of(null);
+          }
+          const pause = !asked && this.subscription() !== null ? 0 : this.forecastDebounceMs;
+          asked = true;
+          return timer(pause).pipe(
+            switchMap(() => this.subscriptions.forecast(query)),
+            map((forecast) => ({ query, forecast })),
+            // Every failure is reported, a 400 too: the form only asks with fields its own
+            // validators accept, so a 400 means they no longer match the API's.
+            catchError((error: unknown) => {
+              this.reporter.report('SubscriptionForm', error);
+              return of(null);
+            }),
+          );
+        }),
         takeUntilDestroyed(),
       )
       .subscribe((state) => this.forecastState.set(state));

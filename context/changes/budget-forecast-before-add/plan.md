@@ -354,14 +354,14 @@ Brak zmian schematu i danych.
 
 #### Automated
 
-- [x] 4.1 Testy frontendu przechodzą: `cd frontend-subtracker && npm run test:ci`
-- [x] 4.2 Build frontendu przechodzi: `cd frontend-subtracker && npm run build`
-- [x] 4.3 Browser e2e bez regresji: `cd frontend-subtracker && npm run build:e2e && npm run e2e`
+- [x] 4.1 Testy frontendu przechodzą: `cd frontend-subtracker && npm run test:ci` — 47fed2e
+- [x] 4.2 Build frontendu przechodzi: `cd frontend-subtracker && npm run build` — 47fed2e
+- [x] 4.3 Browser e2e bez regresji: `cd frontend-subtracker && npm run build:e2e && npm run e2e` — 47fed2e
 
 #### Manual
 
-- [x] 4.4 Dodawanie: limit całościowy 200 zł, wydane 150 zł; kwota 20 zł → pomarańczowy „wykorzystasz 85%”, 50 zł → pomarańczowy 100%, 50,01 zł → czerwony „o 0,01 zł”; zapis działa mimo komunikatu, alerty po zapisie zgadzają się z prognozą
-- [x] 4.5 Edycja: obniżenie kwoty niewystarczające do zejścia pod limit nadal pokazuje czerwony komunikat; zmiana kategorii przenosi kwotę między limitami
-- [x] 4.6 Kwota roczna liczy się jako 1/12; status „Anulowana” nie dolicza kwoty
-- [x] 4.7 Układ w trzech szerokościach (telefon < 840 px, 840–950 px obok granatowej kolumny, pełny desktop) z długą nazwą kategorii i dwoma komunikatami naraz; przyklejony przycisk na telefonie nie zasłania komunikatu
+- [x] 4.4 Dodawanie: limit całościowy 200 zł, wydane 150 zł; kwota 20 zł → pomarańczowy „wykorzystasz 85%”, 50 zł → pomarańczowy 100%, 50,01 zł → czerwony „o 0,01 zł”; zapis działa mimo komunikatu, alerty po zapisie zgadzają się z prognozą — 47fed2e
+- [x] 4.5 Edycja: obniżenie kwoty niewystarczające do zejścia pod limit nadal pokazuje czerwony komunikat; zmiana kategorii przenosi kwotę między limitami — 47fed2e
+- [x] 4.6 Kwota roczna liczy się jako 1/12; status „Anulowana” nie dolicza kwoty — 47fed2e
+- [x] 4.7 Układ w trzech szerokościach (telefon < 840 px, 840–950 px obok granatowej kolumny, pełny desktop) z długą nazwą kategorii i dwoma komunikatami naraz; przyklejony przycisk na telefonie nie zasłania komunikatu — 47fed2e
 - [ ] 4.8 Czytnik ekranu ogłasza zmianę komunikatu (region `role="status"`)

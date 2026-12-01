@@ -144,3 +144,89 @@ describe('SubscriptionsService.page', () => {
     });
   });
 });
+
+// The oracle is the S-19 plan (phase 3): the forecast reads only the account's counted rows,
+// leaves the edited one out by id, and gives no category forecast for a category the account
+// cannot use, even when a limit is stored for that id.
+describe('SubscriptionsService.forecast', () => {
+  function forecastSetup(unusable: string | undefined) {
+    const builder = {
+      select: vi.fn(() => builder),
+      where: vi.fn(() => builder),
+      andWhere: vi.fn(() => builder),
+      getMany: vi.fn(() =>
+        Promise.resolve([
+          {
+            amount: '30.00',
+            billingCycle: BillingCycle.MONTHLY,
+            categoryId: CATEGORY_ID,
+          },
+        ]),
+      ),
+    };
+    const firstUnusable = vi.fn(() => Promise.resolve(unusable));
+    const service = new SubscriptionsService(
+      {
+        createQueryBuilder: vi.fn(() => builder),
+      } as unknown as Repository<Subscription>,
+      { firstUnusable } as unknown as CategoriesService,
+      {
+        budgetSettings: vi.fn(() =>
+          Promise.resolve({
+            defaultThreshold: 3,
+            byCategory: new Map(),
+            monthlyLimit: '100.00',
+            limitByCategory: new Map([[CATEGORY_ID, '40.00']]),
+          }),
+        ),
+      } as unknown as BudgetService,
+    );
+    return { service, builder, firstUnusable };
+  }
+
+  const dto = {
+    categoryId: CATEGORY_ID,
+    amount: 20,
+    billingCycle: BillingCycle.MONTHLY,
+    status: SubscriptionStatus.ACTIVE,
+  };
+
+  it('forecasts the category limit of a usable category', async () => {
+    const { service, firstUnusable } = forecastSetup(undefined);
+
+    const result = await service.forecast(USER_ID, dto);
+
+    expect(firstUnusable).toHaveBeenCalledWith(USER_ID, [CATEGORY_ID]);
+    expect(result.category).toMatchObject({
+      limit: '40.00',
+      monthlyAfter: '50.00',
+      alert: 'exceeded',
+    });
+  });
+
+  it('gives no category forecast for a category the account cannot use', async () => {
+    const { service } = forecastSetup(CATEGORY_ID);
+
+    const result = await service.forecast(USER_ID, dto);
+
+    expect(result.category).toBeNull();
+    expect(result.overall).toMatchObject({ monthlyAfter: '50.00' });
+  });
+
+  it('leaves the edited subscription out by id, within the account', async () => {
+    const { service, builder } = forecastSetup(undefined);
+
+    await service.forecast(USER_ID, { ...dto, subscriptionId: ROW.id });
+
+    expect(builder.where).toHaveBeenCalledWith(
+      'subscription.userId = :userId',
+      {
+        userId: USER_ID,
+      },
+    );
+    expect(builder.andWhere).toHaveBeenCalledWith(
+      'subscription.id <> :subscriptionId',
+      { subscriptionId: ROW.id },
+    );
+  });
+});
