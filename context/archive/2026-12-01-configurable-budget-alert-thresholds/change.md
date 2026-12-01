@@ -1,10 +1,10 @@
 ---
 change_id: configurable-budget-alert-thresholds
 title: Własne progi alertu budżetowego zamiast stałych 80% i 100% (S-20)
-status: impl_reviewed
+status: archived
 created: 2026-12-01
 updated: 2026-12-01
-archived_at: null
+archived_at: 2026-12-01T20:54:18Z
 ---
 
 ## Notes

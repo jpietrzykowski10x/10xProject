@@ -47,7 +47,7 @@ Osoby korzystające z wielu subskrypcji i wielu kart tracą kontrolę nad cyklic
 | ID   | Change ID                            | Outcome (user can …)                                                                                   | Prerequisites | PRD refs | Status   |
 | ---- | ------------------------------------ | ------------------------------------------------------------------------------------------------------ | ------------- | -------- | -------- |
 | S-19 | budget-forecast-before-add           | zobaczyć przed zapisem nowej subskrypcji, czy przekroczy limit całościowy albo kategorii, i o ile      | —             | FR-012   | done |
-| S-20 | configurable-budget-alert-thresholds | ustawić własne progi alertu budżetowego zamiast stałych 80% i 100%                                     | —             | FR-017   | in-progress |
+| S-20 | configurable-budget-alert-thresholds | ustawić własne progi alertu budżetowego zamiast stałych 80% i 100%                                     | —             | FR-017   | done |
 | S-21 | periodic-alert-summary-email         | dostawać okresowy e-mail, gdy któryś alert (duplikaty w kategorii, budżet) jest aktywny                | S-20          | FR-015   | proposed |
 | S-22 | password-sign-in                     | ustawić hasło i logować się e-mailem i hasłem obok magic linku                                         | —             | FR-003   | ready    |
 | S-23 | password-lockout-and-self-unlock     | po kilku nieudanych próbach hasła konto się blokuje, a właściciel odblokowuje je linkiem z maila       | S-22          | FR-003   | proposed |
@@ -103,7 +103,7 @@ Brak w M-3. Każda warstwa jest `present`; przechowywanie haseł wchodzi w pierw
 - **Unknowns:**
   - Progi wspólne dla wszystkich limitów czy osobne dla limitu całościowego i każdej kategorii? — Owner: user (przy `/10x-plan`). Block: no.
 - **Risk:** Rozszerza S-08 i zmienia regułę alertu, której używa też S-19; przebieg `/goal` wymaga planu z rozstrzygniętymi decyzjami, więc niewiadoma wyżej musi zostać zamknięta w planie, nie w trakcie przebiegu.
-- **Status:** in-progress
+- **Status:** done
 
 ### S-21: Okresowy e-mail z aktywnymi alertami
 
@@ -205,3 +205,4 @@ Brak w M-3. Każda warstwa jest `present`; przechowywanie haseł wchodzi w pierw
 - **S-15: strony i formularze nie zamieniają nieznanego błędu w ogólny komunikat bez zapisu przyczyny, błąd nawigacji przy renderowaniu na serwerze nie wygląda jak 404, a nieaktualny plik aplikacji po wdrożeniu przeładowuje stronę.** — Archived 2026-11-25 → `context/archive/2026-11-25-client-and-ssr-error-visibility/`. Lesson: —.
 - **S-18: użytkownik sortuje listę subskrypcji (np. po nazwie, kwocie, dacie rozliczenia) i filtruje ją (np. po kategorii, statusie).** — Archived 2026-11-25 → `context/archive/2026-11-25-subscription-list-sort-filter/`. Lesson: —.
 - **S-19: użytkownik wypełniający formularz nowej subskrypcji widzi, zanim ją zapisze, czy po jej dodaniu przekroczy miesięczny limit całościowy albo limit jej kategorii, i o ile złotych („jeśli dodasz tę subskrypcję, przekroczysz budżet o X zł”).** — Archived 2026-12-01 → `context/archive/2026-12-01-budget-forecast-before-add/`. Lesson: —.
+- **S-20: użytkownik ustawia własne progi alertu budżetowego (ostrzeżenie i przekroczenie) zamiast stałych 80% i 100%; dashboard i strona budżetu pokazują alerty według jego progów, a bez ustawienia zostają 80% i 100%.** — Archived 2026-12-01 → `context/archive/2026-12-01-configurable-budget-alert-thresholds/`. Lesson: —.
