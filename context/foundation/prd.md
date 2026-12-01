@@ -88,17 +88,17 @@ Od v2 drugą personą jest **operator** — właściciel i jedyna osoba utrzymuj
 - FR-026: Forma płatności na liście subskrypcji jest pokazana ikoną z etykietą tekstową dla czytników ekranu zamiast samego tekstu. Priority: nice-to-have (koniec v2 albo v3)
 
 ### Wykrywanie duplikatów
-- FR-009: Użytkownik może ustawić konfigurowalny próg liczby aktywnych subskrypcji w danej kategorii (domyślnie: 3; zmienione z 2 w S-07 — przy 2 ostrzeżenie zapalało się zbyt wcześnie i traciło sens), po przekroczeniu którego system oznacza flagą/ostrzeżeniem na dashboardzie. Priority: must-have
+- FR-009: Użytkownik może ustawić konfigurowalny próg liczby aktywnych subskrypcji w danej kategorii (domyślnie: 3; zmienione z 2 w S-07 — przy 2 ostrzeżenie zapalało się zbyt wcześnie i traciło sens), po osiągnięciu którego system oznacza kategorię ostrzeżeniem na dashboardzie: pomarańczowym, gdy liczba aktywnych subskrypcji jest równa progowi, i czerwonym po jego przekroczeniu (dwa stany od S-07). Priority: must-have
   > Socrates: Counter-argument considered: "sztywna reguła 2+ generuje dużo fałszywych pozytywów — np. 2 subskrypcje AI to realny problem, ale 4 streamingowe mogą być świadomym wyborem." Resolution: przyjęty — próg staje się konfigurowalny per kategoria, zamiast jednej sztywnej wartości dla wszystkich.
 
 ### Budżet i alerty
 - FR-010: Użytkownik może ustawić miesięczny limit budżetowy całościowy oraz limity dla poszczególnych kategorii. Priority: must-have
   > Socrates: Counter-argument considered: "dwupoziomowy limit to więcej pracy niż jeden całościowy." Resolution: brak kontrargumentu — FR stoi bez zmian.
 - FR-011: System oblicza sumę aktywnych subskrypcji vs limit i wyświetla alert przy przekroczeniu progów (np. 80%, 100%). Priority: must-have
-  > Socrates: Counter-argument considered: "sztywne progi 80/100% nie pasują każdemu — część userów chce innej konfiguracji." Resolution: uznany za trafny, ale odsunięty — progi zostają stałe (80%/100%) w MVP; konfigurowalne progi wydzielone jako FR-017 (nice-to-have, v2).
+  > Socrates: Counter-argument considered: "sztywne progi 80/100% nie pasują każdemu — część userów chce innej konfiguracji." Resolution: uznany za trafny, ale odsunięty — progi zostają stałe (80%/100%) w MVP; konfigurowalne progi wydzielone jako FR-017 (nice-to-have, v2) i zrealizowane w S-20.
 - FR-012: System pokazuje prognozę ("jeśli dodasz tę subskrypcję, przekroczysz budżet o X zł") przed dodaniem nowej subskrypcji. Priority: nice-to-have
   > Socrates: Counter-argument considered: "dodatkowa złożoność UX w formularzu dodawania, gdy alert po dodaniu (FR-011) już informuje o przekroczeniu." Resolution: przyjęty — zdegradowany z must-have do nice-to-have, może zjechać do v2, jeśli zabraknie czasu.
-- FR-017: Użytkownik może konfigurować własne progi alertów budżetowych zamiast domyślnych 80%/100%. Priority: nice-to-have (planowane na v2)
+- FR-017: Użytkownik może konfigurować własne progi alertów budżetowych zamiast domyślnych 80%/100%: próg ostrzeżenia i próg alarmowy (0–100%, do 2 miejsc po przecinku, ostrzeżenie niższe niż alarm), wspólne dla limitu całościowego i limitów kategorii; bez ustawienia obowiązują 80% i 100%. Priority: nice-to-have (zrealizowane w v2, S-20)
 
 ### Cykl życia subskrypcji
 - FR-013: Subskrypcja przechodzi przez stany trial → active → cancelled_pending → cancelled z logiką przejść między nimi: trial → active po dacie końca okresu próbnego; cancelled_pending → cancelled po dacie następnego rozliczenia (koniec opłaconego okresu). Priority: must-have
@@ -128,14 +128,14 @@ Od v2 drugą personą jest **operator** — właściciel i jedyna osoba utrzymuj
 
 - Aplikacja działa poprawnie na dwóch najnowszych wersjach głównych przeglądarek desktopowych.
 - Pierwszy widok ładuje się w czasie zgodnym z ogólnie przyjętymi wytycznymi dla portali internetowych (LCP < 3.5s).
-- Dane osobowe/finansowe użytkownika są usuwane lub anonimizowane w ciągu 30 dni od żądania usunięcia konta.
+- Dane osobowe/finansowe użytkownika są usuwane lub anonimizowane od razu po żądaniu usunięcia konta (S-10). Wyjątek (decyzja właściciela, S-10): kopie bazy są przechowywane do 180 dni i do tego czasu mogą zawierać dane usuniętego konta; przywrócenie kopii wymaga ponowienia usunięć wykonanych po jej utworzeniu.
 - Konta nieaktywne (brak logowania) przez 12 miesięcy są zgłaszane użytkownikowi do potwierdzenia dalszego przechowywania lub usunięcia danych. (Realizacja: koniec v2 albo v3 — pierwsze takie konta pojawią się najwcześniej rok po starcie.)
 
 ## Business Logic
 
 System pokazuje alert o wielu subskrypcjach tego samego typu oraz o zbliżaniu się do limitu budżetowego lub jego przekroczeniu.
 
-Reguła bierze pod uwagę dane wprowadzone przez użytkownika: listę subskrypcji/płatności cyklicznych wraz z ich kategoriami i kwotami, oraz ustawiony budżet (całościowy i per kategoria). Wynikiem jest zmiana statusu poszczególnych kategorii subskrypcji (informacja o zbyt dużej liczbie lub zbyt wysokiej kwocie) oraz podsumowanie na dashboardzie — czy użytkownik mieści się w ustalonych limitach. Analiza wykonywana jest na żądanie oraz automatycznie po zakończonym wprowadzaniu lub edycji subskrypcji.
+Reguła bierze pod uwagę dane wprowadzone przez użytkownika: listę subskrypcji/płatności cyklicznych wraz z ich kategoriami i kwotami, oraz ustawiony budżet (całościowy i per kategoria). Wynikiem jest stan ostrzeżenia poszczególnych kategorii subskrypcji (informacja o zbyt dużej liczbie lub zbyt wysokiej kwocie) oraz podsumowanie na dashboardzie — czy użytkownik mieści się w ustalonych limitach. Stan nie jest zapisywany: liczy się go przy każdym odczycie sum (S-07, S-08), więc zawsze odpowiada bieżącym subskrypcjom, także zaraz po ich wprowadzeniu lub edycji.
 
 ## Access Control
 
@@ -144,7 +144,7 @@ Logowanie oparte o magic link (e-mail) jako rozwiązanie MVP — bez przechowywa
 Role:
 - **User** — widzi wyłącznie własne dane; informacje o subskrypcjach i finansach nie są publiczne ani widoczne dla innych userów.
 - **Admin** — pełny wgląd w dane użytkowników (włącznie z subskrypcjami i kwotami), na potrzeby zarządzania kontami (odblokowanie, reset dostępu, gdy zawiodą standardowe opcje odzyskiwania). Świadomie przyjęte na MVP ze względu na czas wdrożenia; zawężenie widoczności admina do danych operacyjnych (bez wglądu w finanse) rozważane jako możliwe ograniczenie w v2, po fazie testów. Rolę admina nadaje ręcznie operator systemu poza aplikacją — nie ma samorejestracji jako administrator. Admin tylko przegląda dane (bez edycji), blokuje i odblokowuje konta zwykłych użytkowników oraz wylogowuje je ze wszystkich urządzeń („reset dostępu”); każda taka akcja i każde otwarcie danych konta trafia do audytu. Nikt nie zarządza własnym kontem.
-- **Superadmin** (S-09) — jedna osoba, nadawana i odbierana przez operatora tak jak Admin. Ma uprawnienia admina i dodatkowo może blokować, odblokowywać i wylogowywać adminów; superadminem nie zarządza nikt. API nie pokazuje innym, kto jest superadminem.
+- **Superadmin** (S-09) — jedna osoba, nadawana i odbierana przez operatora tak jak Admin. Ma uprawnienia admina i dodatkowo może blokować, odblokowywać i wylogowywać adminów; superadminem nie zarządza nikt. API nie pokazuje innym, kto jest superadminem. Jak każde konto, konto superadmina może zostać usunięte przez jego właściciela; ponieważ role nadaje operator skryptami poza aplikacją, po usunięciu może on nadać rolę superadmina innemu kontu.
 
 Zablokowane konto nie może się zalogować, a jego sesje i linki logowania przestają działać. Przy próbie logowania właściciel widzi komunikat, że konto jest zablokowane, z adresem kontaktowym, i dostaje mail o blokadzie (najwyżej raz na godzinę, żeby powtarzane próby nie zalewały skrzynki). To świadomy wyjątek od zasady jednakowej odpowiedzi dla każdego adresu: ujawnia się tylko to, że adres jest zablokowany, a adres aktywny i nieznany dostają tę samą odpowiedź. Odblokowanie na MVP: kontakt z administratorem. Joby i maile pomijają zablokowane konta (poza mailami o samej blokadzie, odblokowaniu i resecie).
 

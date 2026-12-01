@@ -28,8 +28,9 @@ const NOT_FOUND_MESSAGE = 'Category not found';
 
 const HAS_SUBSCRIPTIONS_MESSAGE = 'The category has subscriptions';
 
-// The 409 of a delete refused while the category has subscriptions, marked for the log: the UI
-// offers the delete only for an empty category, so a jump means it shows a stale list.
+// The 409 of a delete refused while the category has subscriptions, marked for the log. The UI
+// offers the delete for every own category and shows this answer as the message that the
+// subscriptions have to be moved or deleted first (PRD FR-025), so it is an ordinary refusal.
 const categoryInUse = (categoryId: string) =>
   withDenial(new ConflictException(HAS_SUBSCRIPTIONS_MESSAGE), {
     code: CATEGORY_IN_USE_DENIAL,
