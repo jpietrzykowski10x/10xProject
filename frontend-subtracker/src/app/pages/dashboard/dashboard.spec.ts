@@ -144,6 +144,22 @@ describe('Dashboard', () => {
     expect(zdrowie.querySelector('.dashboard__limit-status')).toBeNull();
   });
 
+  // The oracle is the plan of S-19 (phase 1): a limit used exactly is still within the budget, so
+  // the words and the icon next to them are both orange (the same level), like a reached threshold.
+  it('marks a category exactly at its limit in orange, the icon in the colour of its words', async () => {
+    const { host } = await createPage({
+      ...LIMITED,
+      categories: [{ ...LIMITED.categories[0], monthlyLimit: '73.00', budgetAlert: 'reached' }],
+    });
+
+    const limitStatus = host.querySelector('.dashboard__table .dashboard__limit-status');
+    expect(limitStatus?.getAttribute('data-warning')).toBe('reached');
+    expect(
+      limitStatus?.querySelector('app-duplicate-warning-icon')?.getAttribute('data-warning'),
+    ).toBe('reached');
+    expect(text(limitStatus)).toBe('Wykorzystano limit');
+  });
+
   // Like the table's empty cells: a card without a limit has no limit line and no limit state.
   it('shows the limit and its state on a phone card only for a category with a limit', async () => {
     const { host } = await createPage(LIMITED);

@@ -36,13 +36,13 @@ function category(
   };
 }
 
-// The oracle is the plan of S-08 (phase 2): close to a limit is orange like a reached duplicate
-// threshold, at or above it red like an exceeded one.
+// The oracle is the plan of S-19 (phase 1): from 80% up to exactly the limit is orange like a
+// reached duplicate threshold, only above the limit red like an exceeded one.
 describe('budgetAlertLevel', () => {
   it.each([
     ['none', 'none'],
     ['near', 'reached'],
-    ['reached', 'exceeded'],
+    ['reached', 'reached'],
     ['exceeded', 'exceeded'],
   ] as const)('shows %j at the icon level %j', (alert, expected) => {
     expect(budgetAlertLevel(alert)).toBe(expected);
@@ -57,7 +57,7 @@ describe('categoryAlertLevel', () => {
     ['reached', 'none', 'reached'],
     ['none', 'near', 'reached'],
     ['reached', 'near', 'reached'],
-    ['reached', 'reached', 'exceeded'],
+    ['reached', 'reached', 'reached'],
     ['exceeded', 'near', 'exceeded'],
     ['none', 'exceeded', 'exceeded'],
   ] as const)('takes duplicates %j and limit %j as %j', (duplicate, budget, expected) => {
@@ -97,7 +97,7 @@ describe('mostSevereAlertLevel', () => {
         ['reached', 'none'],
         ['none', 'reached'],
       ],
-      'exceeded',
+      'reached',
     ],
     [
       [

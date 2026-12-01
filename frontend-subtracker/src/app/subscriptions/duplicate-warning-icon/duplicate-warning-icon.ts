@@ -2,8 +2,8 @@ import { Component, input } from '@angular/core';
 
 // S-07: a triangle with an exclamation mark in the colour of a duplicate warning, orange when the
 // threshold is reached and red when it is exceeded. Used in the cost totals and on /dashboard.
-// The colour comes from --st-alert-warning / --st-alert-danger; a navy surface remaps them to the
-// -on-navy pair (cost-totals.scss). With a `label` the icon is an image with that name; without
+// The colour comes from --st-alert-warning / --st-alert-danger, the same on navy and on light pages
+// (S-19), so it matches the words next to it. With a `label` the icon is an image with that name; without
 // one it is decorative and the text next to it says what happened, so colour is never the only
 // information.
 @Component({

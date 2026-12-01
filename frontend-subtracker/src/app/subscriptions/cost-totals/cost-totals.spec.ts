@@ -287,7 +287,8 @@ describe('CostTotals', () => {
     it.each([
       // 17000 of 20000 gr = 85%
       ['near', '170.00', 'reached', 'Zbliżasz się do limitu', '85', '170,00 z 200,00 zł (85%)'],
-      ['reached', '200.00', 'exceeded', 'Wykorzystano limit', '100', '200,00 z 200,00 zł (100%)'],
+      // exactly the limit is still orange (S-19)
+      ['reached', '200.00', 'reached', 'Wykorzystano limit', '100', '200,00 z 200,00 zł (100%)'],
       // 25000 of 20000 gr = 125%, the bar stays full
       ['exceeded', '250.00', 'exceeded', 'Przekroczono limit', '100', '250,00 z 200,00 zł (125%)'],
     ] as const)(
@@ -360,10 +361,11 @@ describe('CostTotals', () => {
         ],
       });
 
+      // A limit used exactly is orange like a reached threshold (S-19), so nothing here is red.
       const summary = host.querySelector('summary');
-      expect(summary?.getAttribute('data-warning')).toBe('exceeded');
+      expect(summary?.getAttribute('data-warning')).toBe('reached');
       const icon = summary?.querySelector('app-duplicate-warning-icon');
-      expect(icon?.getAttribute('data-warning')).toBe('exceeded');
+      expect(icon?.getAttribute('data-warning')).toBe('reached');
       expect(icon?.querySelector('svg')?.getAttribute('aria-label')).toBe(
         '1 kategoria osiągnęła próg, 1 kategoria wykorzystała limit',
       );

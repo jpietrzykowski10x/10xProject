@@ -1,7 +1,7 @@
 @use '../../../styles/budget-bar';
 
-// S-07: the cost summary. Light background, so the warning icon keeps the light alert colours
-// (--st-alert-warning / --st-alert-danger); only the navy shell remaps them.
+// S-07: the cost summary. The warning icon, the words and the bar take the alert colours
+// (--st-alert-warning / --st-alert-danger), the same as in the navy column (S-19).
 // The page fills the shell's content area and the window never scrolls: the header and the sums
 // stay, the categories (table or cards) scroll in their own area.
 .dashboard {
