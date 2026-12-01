@@ -48,6 +48,8 @@
 }
 
 .budget__box {
+  // A container: the defaults panel below reads its own width (@container).
+  container-type: inline-size;
   padding: 16px 24px 24px;
   border: 1px solid var(--st-line);
   border-radius: 4px;
@@ -56,6 +58,7 @@
 
 // The user's default threshold and overall limit side by side, in a panel of their own above the
 // categories; their hints may take two lines.
+// Two fields of 320px side by side while the panel fits them.
 .budget__defaults {
   display: flex;
   flex-wrap: wrap;
@@ -69,8 +72,16 @@
   min-width: 0;
 }
 
-// S-20: the two limit alert thresholds like the defaults, under a heading of their own; from 840px
-// in one row that never wraps (the fields narrow instead).
+// The defaults have long labels, so they wrap when the panel cannot fit two fields of 320px and
+// the 24px gap; then each field takes the whole width of the panel instead of keeping 320px.
+@container (max-width: 663.98px) {
+  .budget__defaults:not(.budget__thresholds) > .budget__default {
+    flex-basis: 100%;
+  }
+}
+
+// S-20: the two limit alert thresholds, whose labels are short: from 840px in one row that never
+// wraps (the fields narrow instead).
 .budget__thresholds {
   flex-wrap: nowrap;
 }
