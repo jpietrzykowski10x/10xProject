@@ -294,5 +294,5 @@ Migracja dodaje dwie kolumny NOT NULL z `DEFAULT 80` i `DEFAULT 100`; istniejąc
 
 #### Manual
 
-- [ ] 3.3 Panel progów na `/budget` wygląda spójnie z panelem domyślnych w trzech szerokościach
-- [ ] 3.4 Na dashboardzie i w prognozie stan alarmowy jest czerwony z właściwym napisem przy własnych progach, a po przywróceniu 80 / 100 wszystko wygląda jak przed zmianą
+- [x] 3.3 Panel progów na `/budget` wygląda spójnie z panelem domyślnych w trzech szerokościach
+- [x] 3.4 Na dashboardzie i w prognozie stan alarmowy jest czerwony z właściwym napisem przy własnych progach, a po przywróceniu 80 / 100 wszystko wygląda jak przed zmianą
