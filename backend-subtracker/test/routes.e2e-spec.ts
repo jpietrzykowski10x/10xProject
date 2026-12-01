@@ -104,6 +104,7 @@ const EXPECTED_ROUTES: ExpectedRoute[] = [
   },
   { method: 'GET', path: '/subscriptions', access: 'session' },
   { method: 'POST', path: '/subscriptions', access: 'session' },
+  { method: 'GET', path: '/subscriptions/forecast', access: 'session' },
   { method: 'GET', path: '/subscriptions/totals', access: 'session' },
   {
     method: 'PUT',

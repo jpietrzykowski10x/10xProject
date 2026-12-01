@@ -183,8 +183,9 @@
       display: none;
     }
 
+    // Always on its own line under the category, so the two names do not run together.
     .table__payment-note {
-      display: inline;
+      display: block;
     }
   }
 }

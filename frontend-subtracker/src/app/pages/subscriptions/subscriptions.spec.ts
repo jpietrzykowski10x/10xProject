@@ -144,7 +144,14 @@ function columnMonthly(host: HTMLElement): string | undefined {
 describe('Subscriptions', () => {
   afterEach(() => {
     try {
-      TestBed.inject(HttpTestingController).verify();
+      const http = TestBed.inject(HttpTestingController);
+      // An opened edit asks for the budget forecast at once (S-19); the form's own tests cover it,
+      // these leave it unanswered.
+      http.match(
+        (request: HttpRequest<unknown>) =>
+          request.method === 'GET' && request.url === `${SUBSCRIPTIONS_URL}/forecast`,
+      );
+      http.verify();
     } finally {
       TestBed.resetTestingModule();
     }

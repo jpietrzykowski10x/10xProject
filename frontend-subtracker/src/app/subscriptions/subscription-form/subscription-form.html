@@ -152,6 +152,17 @@
     }
   </mat-form-field>
 
+  <!-- S-19: the budget after the save. The live region is always there, so a new forecast is
+       announced; each line is the alert icon and the words in the alert colour, as on /dashboard. -->
+  <div class="form__forecasts" role="status">
+    @for (note of forecastNotes(); track note.text) {
+      <p class="form__forecast" [attr.data-warning]="note.level">
+        <app-duplicate-warning-icon [level]="note.level" />
+        <span>{{ note.text }}</span>
+      </p>
+    }
+  </div>
+
   @if (state() === 'invalid') {
     <p class="st-notice st-notice--error" role="alert">
       Serwer nie przyjął danych. Sprawdź pola formularza i spróbuj ponownie.

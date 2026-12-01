@@ -89,11 +89,8 @@
                 <th scope="col">Kategoria</th>
                 <th scope="col" class="dashboard__number">Miesięcznie</th>
                 <th scope="col" class="dashboard__number">Rocznie</th>
-                <th scope="col" class="dashboard__number">Subskrypcje</th>
-                <th scope="col" class="dashboard__number">Próg</th>
-                <th scope="col">Próg — status</th>
-                <th scope="col" class="dashboard__number">Limit</th>
-                <th scope="col">Limit — status</th>
+                <th scope="col">Subskrypcje</th>
+                <th scope="col">Limit</th>
               </tr>
             </thead>
             <tbody>
@@ -112,9 +109,11 @@
                   <td class="dashboard__number st-amount">
                     {{ item.yearly | currency: 'PLN' : 'symbol-narrow' : '1.2-2' }}
                   </td>
-                  <td class="dashboard__number">{{ item.subscriptionCount }}</td>
-                  <td class="dashboard__number">{{ item.duplicateThreshold }}</td>
-                  <td>
+                  <!-- S-19: the count with its threshold, the state under it ("3 z progu 2"). -->
+                  <td class="dashboard__stacked">
+                    <span class="dashboard__count">
+                      {{ item.subscriptionCount }} z progu {{ item.duplicateThreshold }}
+                    </span>
                     <span class="dashboard__status">
                       <!-- Decorative: the words next to it say what happened. -->
                       @if (warning !== 'none') {
@@ -123,13 +122,11 @@
                       {{ statusNote(item) }}
                     </span>
                   </td>
-                  <td class="dashboard__number dashboard__limit-amount st-amount">
-                    <!-- Empty without a limit. -->
-                    @if (item.monthlyLimit !== null) {
-                      {{ item.monthlyLimit | currency: 'PLN' : 'symbol-narrow' : '1.2-2' }}
-                    }
-                  </td>
-                  <td>
+                  <!-- The usage against the limit, its state under it; "—" without a limit. -->
+                  <td class="dashboard__stacked">
+                    <span class="dashboard__limit-amount st-amount">
+                      {{ limitUsage(item) ?? '—' }}
+                    </span>
                     @if (item.monthlyLimit !== null) {
                       <span
                         class="dashboard__limit-status"

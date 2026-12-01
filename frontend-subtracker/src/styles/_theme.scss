@@ -27,10 +27,11 @@ $error-tint: #fdecea;
 $warning-text: #6b4100;
 $warning-tint: #fdf1dc;
 $orange: #b54708; // 5.4:1 on white; clearly lighter than $warning-text (8.8:1)
-// Alert colours for the navy column and header: $orange and $error are too dark there (2.7:1 and
-// 1.9:1 on $navy), and these two too light on the page (under 2.2:1), so navy gets its own pair.
-$amber-on-navy: #fdb022; // 8.0:1 on $navy
-$red-on-navy: #ff6b6b; // 5.3:1 on $navy
+// The alert colours (--st-alert-*), the same on the navy column and header and on light pages
+// (S-19); $orange and $error are too dark on navy (2.7:1 and 1.9:1). The orange is a muted amber
+// the owner picked: still clearly orange, less glaring than #fdb022 on white.
+$alert-orange: #dd9e2a; // 6.3:1 on $navy, 2.3:1 on white
+$alert-red: #ff6b6b; // 5.3:1 on $navy, 2.8:1 on white
 $lime: #b8d435; // F2: reserved for the budget bar (S-08), on the navy column and on light pages
 
 html {
@@ -165,13 +166,13 @@ html {
   --st-status-active: #{$green};
   --st-status-cancelled-pending: #{$orange};
   --st-status-cancelled: #{$muted};
-  // Alerts (S-07 duplicate warning, S-08 budget): orange when a limit is reached, red when it is
-  // exceeded. On light backgrounds 5.0:1 and 7.2:1 on --st-page; the navy column and header use the
-  // -on-navy pair. Every one is readable as text too, so a description may take the alert colour.
-  --st-alert-warning: #{$orange};
-  --st-alert-danger: #{$error};
-  --st-alert-warning-on-navy: #{$amber-on-navy};
-  --st-alert-danger-on-navy: #{$red-on-navy};
+  // Alerts (S-07 duplicate warning, S-08 budget): orange when a threshold or up to exactly a limit
+  // is reached, red when it is exceeded; the icon, the bar and the words take the same colour.
+  // S-19: one pair on the navy column and on light pages, the owner's choice, so a state looks the
+  // same in every view. On navy 6.3:1 and 5.3:1; on light pages only about 2.3:1 and 2.8:1, below
+  // WCAG for text (accepted; the words and the icon shape still say the state).
+  --st-alert-warning: #{$alert-orange};
+  --st-alert-danger: #{$alert-red};
   // S-08: the fill of a budget bar below 80% of its limit; from 80% up it takes the alert colours.
   --st-lime: #{$lime};
   // Scrollbars: a thin, translucent thumb on a transparent track (styles.scss). The navy column and

@@ -3,7 +3,7 @@ project: SubTracker
 version: 3
 status: draft
 created: 2026-10-16
-updated: 2026-11-30
+updated: 2026-12-01
 prd_version: 2
 main_goal: quality
 top_blocker: time
@@ -46,7 +46,7 @@ Osoby korzystające z wielu subskrypcji i wielu kart tracą kontrolę nad cyklic
 
 | ID   | Change ID                            | Outcome (user can …)                                                                                   | Prerequisites | PRD refs | Status   |
 | ---- | ------------------------------------ | ------------------------------------------------------------------------------------------------------ | ------------- | -------- | -------- |
-| S-19 | budget-forecast-before-add           | zobaczyć przed zapisem nowej subskrypcji, czy przekroczy limit całościowy albo kategorii, i o ile      | —             | FR-012   | ready    |
+| S-19 | budget-forecast-before-add           | zobaczyć przed zapisem nowej subskrypcji, czy przekroczy limit całościowy albo kategorii, i o ile      | —             | FR-012   | planning |
 | S-20 | configurable-budget-alert-thresholds | ustawić własne progi alertu budżetowego zamiast stałych 80% i 100%                                     | —             | FR-017   | ready    |
 | S-21 | periodic-alert-summary-email         | dostawać okresowy e-mail, gdy któryś alert (duplikaty w kategorii, budżet) jest aktywny                | S-20          | FR-015   | proposed |
 | S-22 | password-sign-in                     | ustawić hasło i logować się e-mailem i hasłem obok magic linku                                         | —             | FR-003   | ready    |
@@ -90,7 +90,7 @@ Brak w M-3. Każda warstwa jest `present`; przechowywanie haseł wchodzi w pierw
 - **Unknowns:**
   - Czy prognoza dotyczy też edycji istniejącej subskrypcji (zmiana kwoty), czy tylko dodawania jak w FR-012? — Owner: user (przy `/10x-plan`). Block: no.
 - **Risk:** Stoi pierwsza jako gwiazda przewodnia i pierwsze użycie `/10x-tdd`: reguła musi liczyć tak samo jak alert z S-08 (te same subskrypcje „aktywne”, kwota miesięczna rocznych, grosze), inaczej prognoza i alert po zapisie powiedzą co innego.
-- **Status:** ready
+- **Status:** planning
 
 ### S-20: Własne progi alertów budżetowych
 

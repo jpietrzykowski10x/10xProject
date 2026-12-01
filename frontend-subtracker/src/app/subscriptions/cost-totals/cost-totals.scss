@@ -6,10 +6,6 @@
   display: flex;
   flex-direction: column;
   color: #fff;
-  // S-07/S-08: the alert colours of the warning icon, the budget bar and the descriptions, remapped
-  // to the pair readable on navy.
-  --st-alert-warning: var(--st-alert-warning-on-navy);
-  --st-alert-danger: var(--st-alert-danger-on-navy);
 }
 
 .totals__muted {

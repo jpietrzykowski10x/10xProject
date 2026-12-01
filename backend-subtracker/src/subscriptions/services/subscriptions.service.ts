@@ -9,8 +9,10 @@ import {
   type QueryDeepPartialEntity,
   type SelectQueryBuilder,
 } from 'typeorm';
+import type { BudgetForecastDto } from '../dtos/budget-forecast.dto.js';
 import type { CreateSubscriptionDto } from '../dtos/create-subscription.dto.js';
 import type { ListSubscriptionsDto } from '../dtos/list-subscriptions.dto.js';
+import { budgetForecast } from '../budget-forecast.js';
 import { COUNTED_STATUSES, costTotals } from '../cost-totals.js';
 import type { Category } from '../entities/category.entity.js';
 import { isForeignKeyViolation } from '../../shared/database/foreign-key-violation.js';
@@ -31,6 +33,7 @@ import {
 } from '../subscription-denials.js';
 import { subscriptionOrder } from '../subscription-order.js';
 import {
+  type BudgetForecastResponse,
   type CostTotalsResponse,
   type SubscriptionPageResponse,
   SubscriptionSort,
@@ -187,6 +190,43 @@ export class SubscriptionsService {
       })),
       settings,
     );
+  }
+
+  // S-19: the state of the limits after the save the form describes. The counted rows of the
+  // account, without the edited one (matched by id and the account, so another account's id leaves
+  // nothing out), go into budgetForecast with the form's values. A category the account cannot use
+  // gets no category forecast; the save itself will refuse it. Nothing is written.
+  async forecast(
+    userId: string,
+    dto: BudgetForecastDto,
+  ): Promise<BudgetForecastResponse> {
+    const query = this.subscriptions
+      .createQueryBuilder(LIST_ALIAS)
+      .select([
+        `${LIST_ALIAS}.amount`,
+        `${LIST_ALIAS}.billingCycle`,
+        `${LIST_ALIAS}.categoryId`,
+      ])
+      .where(`${LIST_ALIAS}.userId = :userId`, { userId })
+      .andWhere(`${LIST_ALIAS}.status IN (:...statuses)`, {
+        statuses: COUNTED_STATUSES,
+      });
+    if (dto.subscriptionId !== undefined) {
+      query.andWhere(`${LIST_ALIAS}.id <> :subscriptionId`, {
+        subscriptionId: dto.subscriptionId,
+      });
+    }
+    const [rows, settings, unusable] = await Promise.all([
+      query.getMany(),
+      this.budget.budgetSettings(userId),
+      this.categories.firstUnusable(userId, [dto.categoryId]),
+    ]);
+    return budgetForecast(rows, settings, {
+      categoryId: unusable === undefined ? dto.categoryId : null,
+      amount: dto.amount.toFixed(2),
+      billingCycle: dto.billingCycle,
+      status: dto.status,
+    });
   }
 
   async create(

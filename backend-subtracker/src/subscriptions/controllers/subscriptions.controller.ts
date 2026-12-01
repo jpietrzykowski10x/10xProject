@@ -14,10 +14,12 @@ import {
 import { CurrentUser } from '../../shared/decorators/current-user.decorator.js';
 import { uuidParam } from '../../shared/validation/uuid-param.js';
 import type { AuthUser } from '../../shared/types/auth-user.js';
+import { BudgetForecastDto } from '../dtos/budget-forecast.dto.js';
 import { CreateSubscriptionDto } from '../dtos/create-subscription.dto.js';
 import { ListSubscriptionsDto } from '../dtos/list-subscriptions.dto.js';
 import { SubscriptionsService } from '../services/subscriptions.service.js';
 import type {
+  BudgetForecastResponse,
   CostTotalsResponse,
   SubscriptionPageResponse,
   SubscriptionResponse,
@@ -43,6 +45,17 @@ export class SubscriptionsController {
   @Header('Cache-Control', 'no-store')
   totals(@CurrentUser() user: AuthUser): Promise<CostTotalsResponse> {
     return this.subscriptions.totals(user.id);
+  }
+
+  // S-19: the limits after the save the form describes; nothing is written. A static path, before
+  // the routes with :id. 400 for a field a save would refuse and for any other parameter.
+  @Get('forecast')
+  @Header('Cache-Control', 'no-store')
+  forecast(
+    @CurrentUser() user: AuthUser,
+    @Query() query: BudgetForecastDto,
+  ): Promise<BudgetForecastResponse> {
+    return this.subscriptions.forecast(user.id, query);
   }
 
   @Post()

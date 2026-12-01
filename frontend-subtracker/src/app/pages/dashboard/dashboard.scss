@@ -1,7 +1,7 @@
 @use '../../../styles/budget-bar';
 
-// S-07: the cost summary. Light background, so the warning icon keeps the light alert colours
-// (--st-alert-warning / --st-alert-danger); only the navy shell remaps them.
+// S-07: the cost summary. The warning icon, the words and the bar take the alert colours
+// (--st-alert-warning / --st-alert-danger), the same as in the navy column (S-19).
 // The page fills the shell's content area and the window never scrolls: the header and the sums
 // stay, the categories (table or cards) scroll in their own area.
 .dashboard {
@@ -167,6 +167,31 @@
 
 .dashboard__name {
   font-weight: 600;
+}
+
+// A long category name breaks instead of widening the table.
+.dashboard__table .dashboard__name {
+  overflow-wrap: anywhere;
+}
+
+// S-19: a number and its state in one cell, the state on the line under it ("3 z progu 2" over
+// "Osiągnięto próg: 2 z 2"; "73,00 z 60,00 zł" over "Przekroczono limit"). Both may wrap between
+// words, so the five columns fit next to the navy column from 840px without scrolling sideways.
+.dashboard__stacked > * {
+  display: flex;
+}
+
+.dashboard__stacked > * + * {
+  margin-top: 4px;
+}
+
+// Next to the navy column (840px up to about 1100px) the table has about 560–800px: tighter cells.
+// 840px − 220px column − 2 × 32px content padding = 556px for the frame.
+@media (min-width: 840px) and (max-width: 1099.98px) {
+  .dashboard__table th,
+  .dashboard__table td {
+    padding: 10px 8px;
+  }
 }
 
 // The icon and the words; colour is never the only information.

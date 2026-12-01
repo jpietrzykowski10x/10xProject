@@ -120,6 +120,32 @@ export interface CategoryCostTotal {
   budgetAlert: BudgetAlert;
 }
 
+// S-19 (backend budget-forecast.ts): the state of one monthly limit after a save. `overBy` is how
+// far `monthlyAfter` goes over `limit` when the alert is exceeded, "0.00" otherwise.
+export interface LimitForecast {
+  limit: string;
+  monthlyAfter: string;
+  alert: BudgetAlert;
+  overBy: string;
+}
+
+// GET /subscriptions/forecast: null for a limit that is not set (or a category the account cannot
+// use).
+export interface BudgetForecast {
+  overall: LimitForecast | null;
+  category: LimitForecast | null;
+}
+
+// The query of GET /subscriptions/forecast: the form's fields that change the sums, the amount in
+// the API's format; `subscriptionId` only while editing.
+export interface BudgetForecastQuery {
+  categoryId: string;
+  amount: string;
+  billingCycle: BillingCycle;
+  status: SubscriptionStatus;
+  subscriptionId?: string;
+}
+
 // `categories` holds only categories with a counted subscription, in display order: monthly
 // descending, then the Polish name order.
 export interface CostTotals {

@@ -44,6 +44,26 @@
   height: 48px;
 }
 
+// S-19: the budget forecast, the alert icon and the words in the alert colour (--st-alert-*, the
+// same as the statuses on /dashboard). The icon stays on the first line when the words wrap.
+.form__forecast {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: var(--st-alert-warning);
+  font: var(--mat-sys-body-medium);
+  font-weight: 600;
+
+  app-duplicate-warning-icon {
+    margin-top: 2px;
+  }
+}
+
+.form__forecast[data-warning='exceeded'] {
+  color: var(--st-alert-danger);
+}
+
 .form__notice-action {
   display: flex;
   flex-wrap: wrap;

@@ -23,10 +23,11 @@
         <span class="table__note"
           >{{
             subscription.category.name
-          }}<!-- In the compact table the payment column is hidden and its value moves here. --><span
-            class="table__payment-note"
-          >
-            · {{ paymentLabels[subscription.paymentMethod] }}</span
+          }}<!-- In the compact table the payment column is hidden and its value moves here, on a
+               line of its own under the category; the hidden comma keeps the words apart for a
+               screen reader. --><span class="table__payment-note"
+            ><span class="table__visually-hidden">, </span
+            >{{ paymentLabels[subscription.paymentMethod] }}</span
           ></span
         >
       </td>
