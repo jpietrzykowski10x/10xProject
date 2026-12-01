@@ -364,4 +364,4 @@ Brak zmian schematu i danych.
 - [x] 4.5 Edycja: obniżenie kwoty niewystarczające do zejścia pod limit nadal pokazuje czerwony komunikat; zmiana kategorii przenosi kwotę między limitami — 47fed2e
 - [x] 4.6 Kwota roczna liczy się jako 1/12; status „Anulowana” nie dolicza kwoty — 47fed2e
 - [x] 4.7 Układ w trzech szerokościach (telefon < 840 px, 840–950 px obok granatowej kolumny, pełny desktop) z długą nazwą kategorii i dwoma komunikatami naraz; przyklejony przycisk na telefonie nie zasłania komunikatu — 47fed2e
-- [ ] 4.8 Czytnik ekranu ogłasza zmianę komunikatu (region `role="status"`)
+- [x] 4.8 Czytnik ekranu ogłasza zmianę komunikatu (region `role="status"`)
