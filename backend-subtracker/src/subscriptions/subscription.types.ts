@@ -102,6 +102,22 @@ export interface CostTotalsResponse {
   categories: CategoryCostTotal[]; // monthly desc, then Polish name order
 }
 
+// S-19: the state of one monthly limit after a save, in the API's amount format. `overBy` is how
+// far the monthly sum goes over the limit when the alert is exceeded, "0.00" otherwise.
+export interface LimitForecast {
+  limit: string;
+  monthlyAfter: string;
+  alert: BudgetAlert;
+  overBy: string;
+}
+
+// GET /subscriptions/forecast: the overall limit and the limit of the subscription's category after
+// the save; null for a limit that is not set (or no usable category).
+export interface BudgetForecastResponse {
+  overall: LimitForecast | null;
+  category: LimitForecast | null;
+}
+
 // One category on the budget page with its settings (S-07: the duplicate threshold; S-08: the
 // monthly limit, null when none).
 export interface CategoryBudget {

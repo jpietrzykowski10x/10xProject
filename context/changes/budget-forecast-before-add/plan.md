@@ -324,20 +324,20 @@ Brak zmian schematu i danych.
 
 - [x] 1.1 Testy frontendu przechodzą: `cd frontend-subtracker && npm run test:ci` — 1bf1d73
 - [x] 1.2 Build frontendu przechodzi: `cd frontend-subtracker && npm run build` — 1bf1d73
-- [x] 1.4 Testy i build po zmianie układu tabeli `/dashboard` przechodzą: `cd frontend-subtracker && npm run test:ci && npm run build`
+- [x] 1.4 Testy i build po zmianie układu tabeli `/dashboard` przechodzą: `cd frontend-subtracker && npm run test:ci && npm run build` — ba58cbf
 
 #### Manual
 
 - [x] 1.3 Kategoria z sumą równą limitowi: ikona i pasek pomarańczowe w kolumnie sum i na `/dashboard`; po przekroczeniu o 1 gr czerwone — 1bf1d73
-- [x] 1.5 Tabela `/dashboard` bez przewijania w bok w 840–950 px, 950–1246 px i na pełnym desktopie, z długą nazwą kategorii; statusy pod liczbami czytelne
+- [x] 1.5 Tabela `/dashboard` bez przewijania w bok w 840–950 px, 950–1246 px i na pełnym desktopie, z długą nazwą kategorii; statusy pod liczbami czytelne — ba58cbf
 
 ### Phase 2: Funkcja `budgetForecast` (backend, TDD)
 
 #### Automated
 
-- [ ] 2.1 Testy jednostkowe backendu przechodzą: `cd backend-subtracker && npx vitest run src/subscriptions/budget-forecast.spec.ts` oraz `npm test`
-- [ ] 2.2 Lint przechodzi: `cd backend-subtracker && npm run lint`
-- [ ] 2.3 Build przechodzi: `cd backend-subtracker && npm run build`
+- [x] 2.1 Testy jednostkowe backendu przechodzą: `cd backend-subtracker && npx vitest run src/subscriptions/budget-forecast.spec.ts` oraz `npm test`
+- [x] 2.2 Lint przechodzi: `cd backend-subtracker && npm run lint`
+- [x] 2.3 Build przechodzi: `cd backend-subtracker && npm run build`
 
 ### Phase 3: Endpoint `GET /subscriptions/forecast` (backend, TDD przez e2e API)
 
