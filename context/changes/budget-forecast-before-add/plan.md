@@ -251,6 +251,10 @@ Formularz dodawania i edycji pokazuje na bieżąco komunikaty prognozy nad przyc
 
 **Contract**: sygnał `forecastNotes: { level; text }[]`; przy edycji `subscriptionId = subscription().id`.
 
+*Zmiana w trakcie fazy 4 (2026-12-01):* zamiast pudełek `st-notice` komunikat to ikona ostrzeżenia i słowa w kolorze alertu (`--st-alert-*`, `.form__forecast` w `subscription-form.scss`), jak statusy na `/dashboard` — po decyzji z fazy 1, że ten sam stan ma ten sam kolor w każdym oknie; wariant `st-notice--warning` nie powstał. Opóźnienie jest tokenem `FORECAST_DEBOUNCE_MS` (400 ms), żeby testy mogły je skrócić zamiast fałszywego czasu.
+
+*Weryfikacja kroków ręcznych 4.4–4.7 (2026-12-01):* sprawdzone automatycznie w prawdziwej przeglądarce nowym testem `frontend-subtracker/e2e/browser/budget-forecast.e2e-spec.ts` (kwoty wokół 80/100%, zapis mimo komunikatu i alert po zapisie, edycja z za małym obniżeniem, cykl roczny, status „Anulowana”, dwa komunikaty z długą nazwą kategorii w 390/900/1400 px, ostatni komunikat nad przyklejonym przyciskiem na telefonie); przeniesienie kwoty między limitami przy zmianie kategorii w `backend-subtracker/test/subscriptions/budget-forecast.e2e-spec.ts`. Krok 4.8 (czytnik ekranu) wymaga człowieka: automatycznie sprawdzono tylko, że komunikaty są w regionie `role="status"`.
+
 #### 4. Testy komponentu
 
 **File**: `frontend-subtracker/src/app/subscriptions/subscription-form/subscription-form.spec.ts`
@@ -343,21 +347,21 @@ Brak zmian schematu i danych.
 
 #### Automated
 
-- [x] 3.1 E2E API przechodzą: `cd backend-subtracker && npx vitest run --config ./vitest.config.e2e.ts test/subscriptions/budget-forecast.e2e-spec.ts test/routes.e2e-spec.ts` oraz `npm run test:e2e`
-- [x] 3.2 Testy jednostkowe, lint i build przechodzą: `npm test`, `npm run lint`, `npm run build`
+- [x] 3.1 E2E API przechodzą: `cd backend-subtracker && npx vitest run --config ./vitest.config.e2e.ts test/subscriptions/budget-forecast.e2e-spec.ts test/routes.e2e-spec.ts` oraz `npm run test:e2e` — 7430df7
+- [x] 3.2 Testy jednostkowe, lint i build przechodzą: `npm test`, `npm run lint`, `npm run build` — 7430df7
 
 ### Phase 4: Prognoza w formularzu subskrypcji (frontend)
 
 #### Automated
 
-- [ ] 4.1 Testy frontendu przechodzą: `cd frontend-subtracker && npm run test:ci`
-- [ ] 4.2 Build frontendu przechodzi: `cd frontend-subtracker && npm run build`
-- [ ] 4.3 Browser e2e bez regresji: `cd frontend-subtracker && npm run build:e2e && npm run e2e`
+- [x] 4.1 Testy frontendu przechodzą: `cd frontend-subtracker && npm run test:ci`
+- [x] 4.2 Build frontendu przechodzi: `cd frontend-subtracker && npm run build`
+- [x] 4.3 Browser e2e bez regresji: `cd frontend-subtracker && npm run build:e2e && npm run e2e`
 
 #### Manual
 
-- [ ] 4.4 Dodawanie: limit całościowy 200 zł, wydane 150 zł; kwota 20 zł → pomarańczowy „wykorzystasz 85%”, 50 zł → pomarańczowy 100%, 50,01 zł → czerwony „o 0,01 zł”; zapis działa mimo komunikatu, alerty po zapisie zgadzają się z prognozą
-- [ ] 4.5 Edycja: obniżenie kwoty niewystarczające do zejścia pod limit nadal pokazuje czerwony komunikat; zmiana kategorii przenosi kwotę między limitami
-- [ ] 4.6 Kwota roczna liczy się jako 1/12; status „Anulowana” nie dolicza kwoty
-- [ ] 4.7 Układ w trzech szerokościach (telefon < 840 px, 840–950 px obok granatowej kolumny, pełny desktop) z długą nazwą kategorii i dwoma komunikatami naraz; przyklejony przycisk na telefonie nie zasłania komunikatu
+- [x] 4.4 Dodawanie: limit całościowy 200 zł, wydane 150 zł; kwota 20 zł → pomarańczowy „wykorzystasz 85%”, 50 zł → pomarańczowy 100%, 50,01 zł → czerwony „o 0,01 zł”; zapis działa mimo komunikatu, alerty po zapisie zgadzają się z prognozą
+- [x] 4.5 Edycja: obniżenie kwoty niewystarczające do zejścia pod limit nadal pokazuje czerwony komunikat; zmiana kategorii przenosi kwotę między limitami
+- [x] 4.6 Kwota roczna liczy się jako 1/12; status „Anulowana” nie dolicza kwoty
+- [x] 4.7 Układ w trzech szerokościach (telefon < 840 px, 840–950 px obok granatowej kolumny, pełny desktop) z długą nazwą kategorii i dwoma komunikatami naraz; przyklejony przycisk na telefonie nie zasłania komunikatu
 - [ ] 4.8 Czytnik ekranu ogłasza zmianę komunikatu (region `role="status"`)

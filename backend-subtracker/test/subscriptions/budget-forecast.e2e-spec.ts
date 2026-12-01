@@ -110,6 +110,40 @@ describe('Subscriptions — budget forecast (e2e)', () => {
     });
   });
 
+  it('moves the amount of an edited subscription to the limit of its new category', async () => {
+    const { cookie } = await signIn();
+    const edited = (
+      await postSubscription(
+        cookie,
+        subscriptionBody({ categoryId: STREAMING_ID, amount: 80 }),
+      ).expect(201)
+    ).body as SubscriptionResponse;
+    await putBudget(cookie, {
+      categories: [
+        { categoryId: STREAMING_ID, monthlyLimit: 100 },
+        { categoryId: MUZYKA_ID, monthlyLimit: 50 },
+      ],
+    }).expect(200);
+
+    // Moved from Streaming to Muzyka: the 80 zł now count only towards the Muzyka limit.
+    const moved = await getForecast(
+      cookie,
+      forecastQuery({
+        categoryId: MUZYKA_ID,
+        amount: '80.00',
+        subscriptionId: edited.id,
+      }),
+    );
+
+    expect(moved.category).toEqual({
+      limit: '50.00',
+      monthlyAfter: '80.00',
+      alert: 'exceeded',
+      overBy: '30.00',
+    });
+    expect(moved.overall).toBeNull();
+  });
+
   it('neither leaves out nor reveals a subscription or a category of another account', async () => {
     const { owner, other } = await twoAccounts();
     const foreign = (

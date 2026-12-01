@@ -3,6 +3,8 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import type {
+  BudgetForecast,
+  BudgetForecastQuery,
   Category,
   CostTotals,
   CreateCategoryRequest,
@@ -31,6 +33,13 @@ export class SubscriptionsService {
   // The account's cost totals; the categories come already in display order.
   totals(): Observable<CostTotals> {
     return this.http.get<CostTotals>(`${this.apiUrl}/subscriptions/totals`);
+  }
+
+  // S-19: the state of the limits after the save the form describes; nothing is written.
+  forecast(query: BudgetForecastQuery): Observable<BudgetForecast> {
+    return this.http.get<BudgetForecast>(`${this.apiUrl}/subscriptions/forecast`, {
+      params: new HttpParams({ fromObject: { ...query } }),
+    });
   }
 
   create(request: CreateSubscriptionRequest): Observable<Subscription> {

@@ -6,7 +6,9 @@ import {
   DestroyRef,
   ElementRef,
   inject,
+  InjectionToken,
   input,
+  LOCALE_ID,
   OnInit,
   output,
   signal,
@@ -32,18 +34,35 @@ import {
 import { MatError, MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatSelect } from '@angular/material/select';
-import { catchError, map, merge, of, switchMap } from 'rxjs';
+import {
+  catchError,
+  distinctUntilChanged,
+  map,
+  merge,
+  of,
+  startWith,
+  switchMap,
+  timer,
+} from 'rxjs';
 import { ErrorReporter } from '../../shared/error-reporter';
 import { FORM_FIELD_DEFAULTS } from '../../shared/form-field-defaults';
 import { PL_DATE_FORMATS, PlDateAdapter } from '../../shared/pl-date-adapter';
 import { PlDatepickerIntl } from '../../shared/pl-datepicker-intl';
 import { notBeforeDate } from '../../shared/validation/not-before-date';
 import { trimmedRequired } from '../../shared/validation/trimmed-required';
-import { BILLING_CYCLE_LABELS, PAYMENT_METHOD_LABELS, STATUS_LABELS } from '../subscription-labels';
+import { DuplicateWarningIcon } from '../duplicate-warning-icon/duplicate-warning-icon';
+import {
+  BILLING_CYCLE_LABELS,
+  forecastNote,
+  PAYMENT_METHOD_LABELS,
+  STATUS_LABELS,
+} from '../subscription-labels';
 import { toCreateSubscriptionRequest, toSubscriptionFormValue } from '../subscription-request';
-import { amountValidator } from '../subscription-validators';
+import { amountValidator, parseAmount } from '../subscription-validators';
 import {
   BillingCycle,
+  BudgetForecast,
+  BudgetForecastQuery,
   Category,
   CATEGORY_NAME_MAX_LENGTH,
   CreateSubscriptionRequest,
@@ -64,6 +83,21 @@ const NEW_CATEGORY = 'new';
 const notNewCategory = (control: AbstractControl<string>): ValidationErrors | null =>
   control.value === NEW_CATEGORY ? { required: true } : null;
 
+// S-19: the pause after the last change of a field before the budget forecast is asked for, so
+// typing an amount sends one read, not one per key. A token, so tests can shorten it.
+export const FORECAST_DEBOUNCE_MS = new InjectionToken<number>('FORECAST_DEBOUNCE_MS', {
+  factory: () => 400,
+});
+
+// The forecast of a query, kept with the query so the note can name its category.
+interface ForecastState {
+  query: BudgetForecastQuery;
+  forecast: BudgetForecast;
+}
+
+const sameQuery = (a: BudgetForecastQuery | null, b: BudgetForecastQuery | null): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
 const keysOf = <K extends string>(labels: Record<K, string>): K[] => Object.keys(labels) as K[];
 
 // The FR-004 form, in the field order of F2-Lista: the panel on /subscriptions uses it at every
@@ -76,6 +110,7 @@ const keysOf = <K extends string>(labels: Record<K, string>): K[] => Object.keys
     MatButton,
     MatButtonToggle,
     MatButtonToggleGroup,
+    DuplicateWarningIcon,
     MatDatepicker,
     MatDatepickerInput,
     MatDatepickerToggle,
@@ -118,6 +153,8 @@ export class SubscriptionForm implements OnInit {
   private readonly reporter = inject(ErrorReporter);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly fb = inject(NonNullableFormBuilder);
+  private readonly locale = inject(LOCALE_ID);
+  private readonly forecastDebounceMs = inject(FORECAST_DEBOUNCE_MS);
   private readonly categorySelect = viewChild.required<MatSelect>('categorySelect');
 
   // Declared before the group: the next-billing validator reads them while the group is built.
@@ -161,6 +198,26 @@ export class SubscriptionForm implements OnInit {
   });
   protected readonly addingOwnCategory = computed(() => this.categoryValue() === NEW_CATEGORY);
 
+  // S-19: the state of the limits after the save, null while the fields are incomplete, before
+  // the first answer or after a failed read.
+  private readonly forecastState = signal<ForecastState | null>(null);
+  // The overall limit first, then the category limit; nothing below 80% of a limit.
+  protected readonly forecastNotes = computed(() => {
+    const state = this.forecastState();
+    if (state === null) {
+      return [];
+    }
+    const { overall, category } = state.forecast;
+    const categoryName =
+      this.categories().find((item) => item.id === state.query.categoryId)?.name ??
+      this.subscription()?.category.name ??
+      null;
+    return [
+      overall === null ? null : forecastNote('overall', overall, null, this.locale),
+      category === null ? null : forecastNote('category', category, categoryName, this.locale),
+    ].filter((note) => note !== null);
+  });
+
   protected readonly newCategory = NEW_CATEGORY;
   protected readonly nameMaxLength = SUBSCRIPTION_NAME_MAX_LENGTH;
   protected readonly categoryNameMaxLength = CATEGORY_NAME_MAX_LENGTH;
@@ -183,6 +240,29 @@ export class SubscriptionForm implements OnInit {
     merge(this.status.valueChanges, this.trialEndDate.valueChanges)
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.form.controls.nextBillingDate.updateValueAndValidity());
+    // S-19: the budget forecast follows the fields that change the sums. Incomplete fields clear it
+    // at once; otherwise one read after the pause, a newer value cancels an older read, and a
+    // failure is reported and shows nothing (no retry). It never touches the save.
+    this.form.valueChanges
+      .pipe(
+        startWith(null),
+        map(() => this.forecastQuery()),
+        distinctUntilChanged(sameQuery),
+        switchMap((query) =>
+          query === null
+            ? of(null)
+            : timer(this.forecastDebounceMs).pipe(
+                switchMap(() => this.subscriptions.forecast(query)),
+                map((forecast) => ({ query, forecast })),
+                catchError((error: unknown) => {
+                  this.reporter.report('SubscriptionForm', error);
+                  return of(null);
+                }),
+              ),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((state) => this.forecastState.set(state));
   }
 
   ngOnInit(): void {
@@ -325,6 +405,24 @@ export class SubscriptionForm implements OnInit {
       return null;
     }
     return toCreateSubscriptionRequest(this.form.getRawValue());
+  }
+
+  // The forecast query of the form, or null without a usable category or a valid amount. While
+  // editing it names the subscription, which the API leaves out of the sums.
+  private forecastQuery(): BudgetForecastQuery | null {
+    const { categoryId, amount, billingCycle, status } = this.form.getRawValue();
+    const parsed = parseAmount(amount);
+    if (categoryId === '' || categoryId === NEW_CATEGORY || parsed === null) {
+      return null;
+    }
+    const edited = this.subscription();
+    return {
+      categoryId,
+      amount: parsed.toFixed(2),
+      billingCycle,
+      status,
+      ...(edited === null ? {} : { subscriptionId: edited.id }),
+    };
   }
 
   private focusFirstInvalid(): void {

@@ -11,8 +11,62 @@ import {
   budgetUsageText,
   categoryAlertsSummary,
   categoryLimitNote,
+  forecastNote,
 } from './subscription-labels';
-import type { BudgetAlert, CategoryCostTotal, DuplicateWarning } from './subscription.types';
+import type {
+  BudgetAlert,
+  CategoryCostTotal,
+  DuplicateWarning,
+  LimitForecast,
+} from './subscription.types';
+
+const forecastOf = (
+  alert: BudgetAlert,
+  monthlyAfter: string,
+  limit = '200.00',
+  overBy = '0.00',
+): LimitForecast => ({ limit, monthlyAfter, alert, overBy });
+
+// The oracle is the S-19 plan (phase 4): orange from 80% up to exactly the limit with the share,
+// red above it with the whole excess after the save, nothing below 80%.
+describe('forecastNote', () => {
+  it.each([
+    [
+      'overall',
+      forecastOf('exceeded', '230.00', '200.00', '30.00'),
+      null,
+      'exceeded',
+      'Po zapisie przekroczysz limit całościowy o 30,00 zł (230,00 z 200,00 zł).',
+    ],
+    [
+      'category',
+      forecastOf('exceeded', '200.01', '200.00', '0.01'),
+      'Rozrywka',
+      'exceeded',
+      'Po zapisie przekroczysz limit kategorii Rozrywka o 0,01 zł (200,01 z 200,00 zł).',
+    ],
+    [
+      'overall',
+      forecastOf('near', '170.00'),
+      null,
+      'reached',
+      'Po zapisie wykorzystasz 85% limitu całościowego (170,00 z 200,00 zł).',
+    ],
+    [
+      'category',
+      forecastOf('reached', '200.00'),
+      'Rozrywka',
+      'reached',
+      'Po zapisie wykorzystasz 100% limitu kategorii Rozrywka (200,00 z 200,00 zł).',
+    ],
+  ] as const)('says a %s limit %j as %j', (kind, forecast, name, level, text) => {
+    expect(forecastNote(kind, forecast, name, 'pl-PL')).toEqual({ level, text });
+  });
+
+  it('says nothing below 80% of the limit', () => {
+    expect(forecastNote('overall', forecastOf('none', '100.00'), null, 'pl-PL')).toBeNull();
+  });
+});
 
 function category(
   duplicateWarning: DuplicateWarning,

@@ -15,6 +15,7 @@ import type {
   BudgetAlert,
   CategoryCostTotal,
   CostTotals,
+  LimitForecast,
   PaymentMethod,
   Subscription,
   SubscriptionSort,
@@ -312,4 +313,34 @@ export function budgetBar(totals: CostTotals, locale: string): BudgetBar | null 
     level: budgetAlertLevel(budgetAlert),
     note: budgetAlertNote(budgetAlert),
   };
+}
+
+// S-19: one line of the budget forecast in the subscription form, for the overall limit or the
+// limit of the chosen category: orange from 80% up to exactly the limit with the share ("Po zapisie
+// wykorzystasz 85% limitu całościowego (170,00 z 200,00 zł)."), red above it with the whole
+// excess after the save ("Po zapisie przekroczysz limit kategorii Rozrywka o 30,00 zł (…)."),
+// null below 80%. The level is the colour of the alert, the same as everywhere else.
+export function forecastNote(
+  kind: 'overall' | 'category',
+  forecast: LimitForecast,
+  categoryName: string | null,
+  locale: string,
+): { level: Exclude<AlertLevel, 'none'>; text: string } | null {
+  const level = budgetAlertLevel(forecast.alert);
+  if (level === 'none') {
+    return null;
+  }
+  const usage = `(${formatAmount(forecast.monthlyAfter, locale)} z ${formatAmount(forecast.limit, locale)} zł)`;
+  const category = categoryName === null ? '' : ` ${categoryName}`;
+  if (level === 'exceeded') {
+    const limit = kind === 'overall' ? 'limit całościowy' : `limit kategorii${category}`;
+    return {
+      level,
+      text: `Po zapisie przekroczysz ${limit} o ${formatAmount(forecast.overBy, locale)} zł ${usage}.`,
+    };
+  }
+  const limit = kind === 'overall' ? 'limitu całościowego' : `limitu kategorii${category}`;
+  const percent = budgetUsagePercent(forecast.monthlyAfter, forecast.limit);
+  const share = percent === null ? '' : `${percent}% `;
+  return { level, text: `Po zapisie wykorzystasz ${share}${limit} ${usage}.` };
 }

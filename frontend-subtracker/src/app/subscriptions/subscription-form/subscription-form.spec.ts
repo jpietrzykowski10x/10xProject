@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { type HttpRequest, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HarnessLoader } from '@angular/cdk/testing';
@@ -12,7 +12,7 @@ import type { MockInstance } from 'vitest';
 import { environment } from '../../../environments/environment';
 import { ErrorReporter } from '../../shared/error-reporter';
 import type { Category, CreateSubscriptionRequest, Subscription } from '../subscription.types';
-import { SubscriptionForm } from './subscription-form';
+import { FORECAST_DEBOUNCE_MS, SubscriptionForm } from './subscription-form';
 
 // The oracle is the API contract of POST /subscriptions (subscription.types.ts,
 // CreateSubscriptionRequest; backend DTO) and the rule of test-plan §2 #7: for every state of the
@@ -23,6 +23,9 @@ import { SubscriptionForm } from './subscription-form';
 
 const CATEGORIES_URL = `${environment.apiUrl}/categories`;
 const SUBSCRIPTIONS_URL = `${environment.apiUrl}/subscriptions`;
+const FORECAST_URL = `${SUBSCRIPTIONS_URL}/forecast`;
+// A read of the forecast, whatever its query parameters.
+const isForecast = (req: HttpRequest<unknown>) => req.method === 'GET' && req.url === FORECAST_URL;
 
 const CATEGORY: Category = { id: 'category-1', name: 'Rozrywka', isDefault: true };
 const OWN_CATEGORY: Category = { id: 'category-2', name: 'Muzyka', isDefault: false };
@@ -88,11 +91,20 @@ let httpTesting: HttpTestingController;
 let report: MockInstance<ErrorReporter['report']>;
 
 // Creates the form (editing `subscription`, if given) and renders it; GET /categories is left open
-// for the test to answer.
-async function createForm(subscription: Subscription | null = null): Promise<void> {
+// for the test to answer. `forecastDebounceMs` shortens the pause before the budget forecast (S-19).
+async function createForm(
+  subscription: Subscription | null = null,
+  forecastDebounceMs?: number,
+): Promise<void> {
   TestBed.configureTestingModule({
     imports: [SubscriptionForm],
-    providers: [provideHttpClient(), provideHttpClientTesting()],
+    providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      ...(forecastDebounceMs === undefined
+        ? []
+        : [{ provide: FORECAST_DEBOUNCE_MS, useValue: forecastDebounceMs }]),
+    ],
   });
   httpTesting = TestBed.inject(HttpTestingController);
   report = vi.spyOn(TestBed.inject(ErrorReporter), 'report').mockImplementation(() => {});
@@ -105,8 +117,11 @@ async function createForm(subscription: Subscription | null = null): Promise<voi
 }
 
 // The usual start: the form with its category list loaded.
-async function createLoadedForm(subscription: Subscription | null = null): Promise<void> {
-  await createForm(subscription);
+async function createLoadedForm(
+  subscription: Subscription | null = null,
+  forecastDebounceMs?: number,
+): Promise<void> {
+  await createForm(subscription, forecastDebounceMs);
   httpTesting.expectOne({ method: 'GET', url: CATEGORIES_URL }).flush([CATEGORY]);
   await fixture.whenStable();
 }
@@ -184,8 +199,12 @@ function expectNothingSaved(): void {
   httpTesting.expectNone({ method: 'POST', url: SUBSCRIPTIONS_URL });
 }
 
+// A filled form also asks for the budget forecast (S-19); the tests of other behaviour leave those
+// reads unanswered, so they are dropped here. The forecast tests answer every read they expect.
 afterEach(() => {
-  TestBed.inject(HttpTestingController).verify();
+  const http = TestBed.inject(HttpTestingController);
+  http.match(isForecast);
+  http.verify();
 });
 
 describe('SubscriptionForm conditional fields and field errors', () => {
@@ -685,5 +704,166 @@ describe('SubscriptionForm adding a subscription', () => {
     await createLoadedForm();
 
     expect(await loader.getAllHarnesses(MatButtonHarness.with({ text: 'Anuluj' }))).toHaveLength(0);
+  });
+});
+
+// The oracle is the S-19 plan (phase 4): with a category and a valid amount the form asks GET
+// /subscriptions/forecast after a pause and shows the state of each limit after the save, orange
+// from 80% up to exactly the limit, red above it; it never blocks the save.
+describe('SubscriptionForm budget forecast', () => {
+  const OVERALL_REACHED = {
+    limit: '200.00',
+    monthlyAfter: '200.00',
+    alert: 'reached',
+    overBy: '0.00',
+  } as const;
+  const CATEGORY_EXCEEDED = {
+    limit: '40.00',
+    monthlyAfter: '43.00',
+    alert: 'exceeded',
+    overBy: '3.00',
+  } as const;
+
+  // Lets the debounce timer fire and the form render what came back.
+  async function settle(ms = 0): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    await fixture.whenStable();
+  }
+
+  // The latest forecast read; earlier ones were cancelled by a newer value.
+  function lastForecast() {
+    const requests = httpTesting.match(isForecast);
+    expect(requests.length).toBeGreaterThan(0);
+    return requests[requests.length - 1];
+  }
+
+  function paramsOf(request: ReturnType<typeof lastForecast>): Record<string, string | null> {
+    const params = request.request.params;
+    return Object.fromEntries(params.keys().map((key) => [key, params.get(key)]));
+  }
+
+  function notes(): { level: string | null; text: string }[] {
+    const host = fixture.nativeElement as HTMLElement;
+    return Array.from(host.querySelectorAll('.form__forecast'), (note) => ({
+      level: note.getAttribute('data-warning'),
+      // Runs of spaces and line breaks become one space; the non-breaking space before "zł" stays.
+      text: (note.textContent ?? '').replace(/[^\S ]+/g, ' ').trim(),
+    }));
+  }
+
+  it('asks nothing without a category or with an amount that is not valid', async () => {
+    await createLoadedForm(null, 0);
+
+    await typeInto(AMOUNT, '43,00');
+    await settle();
+    httpTesting.expectNone(isForecast);
+
+    await pick(CATEGORY_FIELD, CATEGORY.name);
+    await typeInto(AMOUNT, 'abc');
+    await settle();
+    httpTesting.expectNone(isForecast);
+  });
+
+  it('asks once after the pause, with the fields of the form', async () => {
+    await createLoadedForm(null, 50);
+    await pick(CATEGORY_FIELD, CATEGORY.name);
+    await typeInto(AMOUNT, '43,00');
+
+    httpTesting.expectNone(isForecast);
+    await settle(80);
+
+    const request = httpTesting.expectOne(isForecast);
+    expect(paramsOf(request)).toStrictEqual({
+      categoryId: CATEGORY.id,
+      amount: '43.00',
+      billingCycle: 'monthly',
+      status: 'active',
+    });
+    request.flush({ overall: null, category: null });
+  });
+
+  it('shows the overall limit in orange and the category limit in red, in that order', async () => {
+    await createLoadedForm(null, 0);
+    await pick(CATEGORY_FIELD, CATEGORY.name);
+    await typeInto(AMOUNT, '43,00');
+    await settle();
+
+    lastForecast().flush({ overall: OVERALL_REACHED, category: CATEGORY_EXCEEDED });
+    await settle();
+
+    expect(notes()).toEqual([
+      {
+        level: 'reached',
+        text: 'Po zapisie wykorzystasz 100% limitu całościowego (200,00 z 200,00 zł).',
+      },
+      {
+        level: 'exceeded',
+        text: 'Po zapisie przekroczysz limit kategorii Rozrywka o 3,00 zł (43,00 z 40,00 zł).',
+      },
+    ]);
+    const region = (fixture.nativeElement as HTMLElement).querySelector('[role="status"]');
+    expect(region?.querySelectorAll('.form__forecast')).toHaveLength(2);
+  });
+
+  it('shows nothing below 80% of a limit', async () => {
+    await createLoadedForm(null, 0);
+    await pick(CATEGORY_FIELD, CATEGORY.name);
+    await typeInto(AMOUNT, '43,00');
+    await settle();
+
+    lastForecast().flush({
+      overall: { limit: '200.00', monthlyAfter: '43.00', alert: 'none', overBy: '0.00' },
+      category: null,
+    });
+    await settle();
+
+    expect(notes()).toEqual([]);
+  });
+
+  it('asks for the edited subscription right away, with its id', async () => {
+    await createLoadedForm(SAVED, 0);
+    await settle();
+
+    const request = lastForecast();
+    expect(paramsOf(request)).toStrictEqual({
+      categoryId: CATEGORY.id,
+      amount: '43.00',
+      billingCycle: 'monthly',
+      status: 'active',
+      subscriptionId: SAVED.id,
+    });
+    request.flush({ overall: null, category: CATEGORY_EXCEEDED });
+    await settle();
+    expect(notes().map((note) => note.level)).toEqual(['exceeded']);
+  });
+
+  it('drops an older read when a field changes and keeps the newer answer', async () => {
+    await createLoadedForm(null, 0);
+    await pick(CATEGORY_FIELD, CATEGORY.name);
+    await typeInto(AMOUNT, '43,00');
+    await settle();
+    const older = lastForecast();
+
+    await typeInto(AMOUNT, '50,00');
+    await settle();
+
+    expect(older.cancelled).toBe(true);
+    const newer = lastForecast();
+    expect(paramsOf(newer)['amount']).toBe('50.00');
+    newer.flush({ overall: null, category: null });
+  });
+
+  it('reports a failed read, shows no forecast and still saves', async () => {
+    await createLoadedForm(null, 0);
+    await fillValidForm();
+    await settle();
+
+    lastForecast().flush(null, { status: 500, statusText: 'Server Error' });
+    await settle();
+
+    expect(notes()).toEqual([]);
+    expect(report).toHaveBeenCalledWith('SubscriptionForm', expect.anything());
+    await save();
+    expect(expectSavedBody()).toEqual(BODY);
   });
 });

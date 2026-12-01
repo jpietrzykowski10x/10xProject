@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { DEFAULT_SUBSCRIPTION_LIST_QUERY } from './subscription-list-query';
-import type { Category, SubscriptionPage } from './subscription.types';
+import type { BudgetForecast, Category, SubscriptionPage } from './subscription.types';
 import { SubscriptionsService } from './subscriptions.service';
 
 const CATEGORY_URL = `${environment.apiUrl}/categories/category-1`;
@@ -54,6 +54,50 @@ describe('SubscriptionsService categories', () => {
     request.flush(null, { status: 204, statusText: 'No Content' });
 
     expect(done).toBe(true);
+  });
+});
+
+// The oracle is the API contract (backend dtos/budget-forecast.dto.ts): GET /subscriptions/forecast
+// with the form's fields as query parameters, `subscriptionId` only while editing.
+describe('SubscriptionsService forecast', () => {
+  afterEach(() => {
+    try {
+      TestBed.inject(HttpTestingController).verify();
+    } finally {
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('asks GET /subscriptions/forecast with the fields and answers with the forecast', async () => {
+    const { service, httpTesting } = setUp();
+    const forecast: BudgetForecast = { overall: null, category: null };
+
+    const answer = firstValueFrom(
+      service.forecast({
+        categoryId: CATEGORY_ID,
+        amount: '12.50',
+        billingCycle: 'yearly',
+        status: 'trial',
+        subscriptionId: 'subscription-1',
+      }),
+    );
+    const request = httpTesting.expectOne(
+      (req) => req.method === 'GET' && req.url === `${SUBSCRIPTIONS_URL}/forecast`,
+    );
+    expect(
+      Object.fromEntries(
+        request.request.params.keys().map((k) => [k, request.request.params.get(k)]),
+      ),
+    ).toStrictEqual({
+      categoryId: CATEGORY_ID,
+      amount: '12.50',
+      billingCycle: 'yearly',
+      status: 'trial',
+      subscriptionId: 'subscription-1',
+    });
+    request.flush(forecast);
+
+    expect(await answer).toStrictEqual(forecast);
   });
 });
 
