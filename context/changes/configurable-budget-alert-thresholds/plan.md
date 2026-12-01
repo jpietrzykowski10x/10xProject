@@ -289,7 +289,7 @@ Migracja dodaje dwie kolumny NOT NULL z `DEFAULT 80` i `DEFAULT 100`; istniejąc
 
 #### Automated
 
-- [x] 3.1 Testy w przeglądarce przechodzą: `npm run build:e2e` i `npm run e2e`
+- [x] 3.1 Testy w przeglądarce przechodzą: `npm run build:e2e` i `npm run e2e` — 6e80378
 - [x] 3.2 Zrzuty `/budget` w 390, 900 i 1400 px zapisane przez test, bez przewijania w poziomie
 
 #### Manual
