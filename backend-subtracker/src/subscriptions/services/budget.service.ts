@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, Repository } from 'typeorm';
+import {
+  BUDGET_ALARM_PERCENT_DEFAULT,
+  BUDGET_WARNING_PERCENT_DEFAULT,
+} from '../budget-alert.js';
 import type { UserBudgetSettings } from '../cost-totals.js';
 import { thresholdOf } from '../duplicate-warning.js';
 import type {
@@ -22,6 +26,10 @@ import { CategoriesService } from './categories.service.js';
 
 const UNUSABLE_CATEGORIES_MESSAGE =
   'categories must name only usable categories';
+
+// The alert thresholds of an account without a settings row, as the numeric(5,2) columns read back.
+const DEFAULT_WARNING_PERCENT = BUDGET_WARNING_PERCENT_DEFAULT.toFixed(2);
+const DEFAULT_ALARM_PERCENT = BUDGET_ALARM_PERCENT_DEFAULT.toFixed(2);
 
 // A limit from the request as the numeric(10,2) column stores it; null removes the limit.
 const toLimit = (limit: number | null): string | null =>
@@ -62,6 +70,8 @@ export class BudgetService {
           userId: true,
           defaultDuplicateThreshold: true,
           monthlyLimit: true,
+          budgetWarningPercent: true,
+          budgetAlarmPercent: true,
         },
         where: { userId },
       }),
@@ -83,6 +93,9 @@ export class BudgetService {
       limitByCategory: new Map(
         rows.map((row) => [row.categoryId, row.monthlyLimit]),
       ),
+      budgetWarningPercent:
+        settings?.budgetWarningPercent ?? DEFAULT_WARNING_PERCENT,
+      budgetAlarmPercent: settings?.budgetAlarmPercent ?? DEFAULT_ALARM_PERCENT,
     };
   }
 
@@ -95,6 +108,8 @@ export class BudgetService {
     return {
       defaultDuplicateThreshold: settings.defaultThreshold,
       monthlyLimit: settings.monthlyLimit,
+      budgetWarningPercent: settings.budgetWarningPercent,
+      budgetAlarmPercent: settings.budgetAlarmPercent,
       categories: categories.map((category) => ({
         category,
         duplicateThreshold: thresholdOf(settings, category.id),
@@ -144,6 +159,12 @@ export class BudgetService {
         ...(dto.monthlyLimit !== undefined && {
           monthlyLimit: toLimit(dto.monthlyLimit),
         }),
+        // The DTO lets the thresholds in only as a pair, so both are written together.
+        ...(dto.budgetWarningPercent !== undefined &&
+          dto.budgetAlarmPercent !== undefined && {
+            budgetWarningPercent: dto.budgetWarningPercent.toFixed(2),
+            budgetAlarmPercent: dto.budgetAlarmPercent.toFixed(2),
+          }),
       };
       if (Object.keys(userFields).length > 0) {
         await manager.upsert(BudgetSettings, { userId, ...userFields }, [

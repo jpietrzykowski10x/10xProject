@@ -177,6 +177,8 @@ describe('SubscriptionsService.forecast', () => {
             byCategory: new Map(),
             monthlyLimit: '100.00',
             limitByCategory: new Map([[CATEGORY_ID, '40.00']]),
+            budgetWarningPercent: '80.00',
+            budgetAlarmPercent: '100.00',
           }),
         ),
       } as unknown as BudgetService,

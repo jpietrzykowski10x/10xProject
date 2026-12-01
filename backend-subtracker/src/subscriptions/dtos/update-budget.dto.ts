@@ -8,10 +8,13 @@ import {
   IsUUID,
   Max,
   Min,
+  ValidateBy,
+  type ValidationArguments,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { IsAmount } from '../../shared/validation/amount.js';
+import { BUDGET_ALERT_PERCENT_MAX } from '../budget-alert.js';
 import {
   DUPLICATE_THRESHOLD_MAX,
   DUPLICATE_THRESHOLD_MIN,
@@ -44,8 +47,35 @@ export class CategoryBudgetDto {
   monthlyLimit?: number | null;
 }
 
+// The alert thresholds (S-20) go as a pair: once either is present, both are validated, so a
+// missing or null partner is refused. Checking the pair here means warning < alarm needs no read
+// of the stored thresholds and cannot race another save.
+const namesThresholds = (dto: UpdateBudgetDto): boolean =>
+  dto.budgetWarningPercent !== undefined ||
+  dto.budgetAlarmPercent !== undefined;
+
+// The warning threshold strictly below the alarm one, so the orange stage never disappears. A
+// threshold that is not a number has its own error.
+const BelowAlarmPercent = () =>
+  ValidateBy({
+    name: 'belowAlarmPercent',
+    validator: {
+      validate: (value: unknown, args?: ValidationArguments) => {
+        const alarm = (args?.object as Partial<UpdateBudgetDto> | undefined)
+          ?.budgetAlarmPercent;
+        return (
+          typeof value !== 'number' ||
+          typeof alarm !== 'number' ||
+          value < alarm
+        );
+      },
+      defaultMessage: () =>
+        'budgetWarningPercent must be lower than budgetAlarmPercent',
+    },
+  });
+
 // PUT /budget: only what the request names changes; the settings and the categories left out keep
-// what they have. At least one of the three fields is required.
+// what they have. At least one field is required (the thresholds count as one, being a pair).
 export class UpdateBudgetDto {
   // Validated whenever it is present, so null is refused rather than taken as "left out".
   @ValidateIf(
@@ -61,13 +91,24 @@ export class UpdateBudgetDto {
   @IsAmount(AMOUNT_MAX)
   monthlyLimit?: number | null;
 
-  // Validated when present, and also when the other two are missing too: an empty body then fails
-  // here as "categories must be an array".
+  // The limit alert thresholds (S-20) in percent of a limit, 0–100 with at most two decimals.
+  @ValidateIf(namesThresholds)
+  @IsAmount(BUDGET_ALERT_PERCENT_MAX)
+  @BelowAlarmPercent()
+  budgetWarningPercent?: number;
+
+  @ValidateIf(namesThresholds)
+  @IsAmount(BUDGET_ALERT_PERCENT_MAX)
+  budgetAlarmPercent?: number;
+
+  // Validated when present, and also when every other field is missing too: an empty body then
+  // fails here as "categories must be an array".
   @ValidateIf(
     (dto: UpdateBudgetDto) =>
       dto.categories !== undefined ||
       (dto.defaultDuplicateThreshold === undefined &&
-        dto.monthlyLimit === undefined),
+        dto.monthlyLimit === undefined &&
+        !namesThresholds(dto)),
   )
   @IsArray()
   @ArrayMaxSize(BUDGET_CATEGORIES_MAX)

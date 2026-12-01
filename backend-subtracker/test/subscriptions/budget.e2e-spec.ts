@@ -84,6 +84,8 @@ describe('Budget — duplicate thresholds (e2e)', () => {
     expect(budget).toEqual({
       defaultDuplicateThreshold: 3,
       monthlyLimit: null,
+      budgetWarningPercent: '80.00',
+      budgetAlarmPercent: '100.00',
       categories: (await getCategories(cookie)).map((category) => ({
         category,
         duplicateThreshold: 3,
@@ -726,6 +728,175 @@ describe('Budget — duplicate thresholds (e2e)', () => {
       const { cookie } = await signIn();
 
       await putBudget(cookie, body).expect(400);
+    });
+  });
+
+  // S-20: the limit alert thresholds, one pair per account for every limit, saved by the same
+  // PUT /budget and used by the totals on every read.
+  describe('limit alert thresholds', () => {
+    const thresholdsOf = (budget: BudgetResponse) => ({
+      budgetWarningPercent: budget.budgetWarningPercent,
+      budgetAlarmPercent: budget.budgetAlarmPercent,
+    });
+
+    it('gives an account without saved thresholds 80 and 100', async () => {
+      const { cookie, address } = await signIn();
+
+      expect(thresholdsOf(await getBudget(cookie))).toEqual({
+        budgetWarningPercent: '80.00',
+        budgetAlarmPercent: '100.00',
+      });
+      expect(
+        await repository(BudgetSettings).countBy({
+          userId: await userIdOf(address),
+        }),
+      ).toBe(0);
+    });
+
+    it('saves the pair and keeps the limits and the duplicate thresholds', async () => {
+      const { cookie, address } = await signIn();
+      await putBudget(cookie, {
+        defaultDuplicateThreshold: 4,
+        monthlyLimit: 100,
+        categories: [
+          { categoryId: STREAMING_ID, duplicateThreshold: 1, monthlyLimit: 40 },
+        ],
+      }).expect(200);
+      const before = await getBudget(cookie);
+
+      const saved = (
+        await putBudget(cookie, {
+          budgetWarningPercent: 60,
+          budgetAlarmPercent: 92.5,
+        }).expect(200)
+      ).body as BudgetResponse;
+
+      expect(saved).toEqual(await getBudget(cookie));
+      expect(saved).toEqual({
+        ...before,
+        budgetWarningPercent: '60.00',
+        budgetAlarmPercent: '92.50',
+      });
+      expect(
+        await repository(BudgetSettings).findOneByOrFail({
+          userId: await userIdOf(address),
+        }),
+      ).toMatchObject({
+        defaultDuplicateThreshold: 4,
+        monthlyLimit: '100.00',
+        budgetWarningPercent: '60.00',
+        budgetAlarmPercent: '92.50',
+      });
+
+      // A later save of something else leaves the thresholds alone.
+      await putBudget(cookie, { monthlyLimit: 120 }).expect(200);
+      expect(thresholdsOf(await getBudget(cookie))).toEqual({
+        budgetWarningPercent: '60.00',
+        budgetAlarmPercent: '92.50',
+      });
+    });
+
+    it.each([
+      ['only a warning threshold', { budgetWarningPercent: 60 }],
+      ['only an alarm threshold', { budgetAlarmPercent: 90 }],
+      [
+        'equal thresholds',
+        { budgetWarningPercent: 90, budgetAlarmPercent: 90 },
+      ],
+      [
+        'a warning above the alarm',
+        { budgetWarningPercent: 95, budgetAlarmPercent: 90 },
+      ],
+      [
+        'an alarm above 100',
+        { budgetWarningPercent: 60, budgetAlarmPercent: 100.01 },
+      ],
+      [
+        'a warning below 0',
+        { budgetWarningPercent: -1, budgetAlarmPercent: 90 },
+      ],
+      [
+        'a threshold with three decimals',
+        { budgetWarningPercent: 60.125, budgetAlarmPercent: 90 },
+      ],
+      [
+        'a null threshold',
+        { budgetWarningPercent: null, budgetAlarmPercent: 90 },
+      ],
+    ])('answers 400 for %s and changes nothing', async (_case, body) => {
+      const { cookie } = await signIn();
+      await putBudget(cookie, {
+        budgetWarningPercent: 70,
+        budgetAlarmPercent: 95,
+      }).expect(200);
+      const before = await getBudget(cookie);
+
+      // Next to a valid limit, which is not written either.
+      await putBudget(cookie, { ...body, monthlyLimit: 10 }).expect(400);
+
+      expect(await getBudget(cookie)).toEqual(before);
+    });
+
+    it('names the rule when the warning is not below the alarm', async () => {
+      const { cookie } = await signIn();
+
+      const refused = await putBudget(cookie, {
+        budgetWarningPercent: 90,
+        budgetAlarmPercent: 90,
+      }).expect(400);
+
+      expect(JSON.stringify(refused.body)).toContain(
+        'budgetWarningPercent must be lower than budgetAlarmPercent',
+      );
+    });
+
+    // The oracle is the S-20 plan (phase 1 item 6): 95.00 zł of a 100.00 zł limit with thresholds
+    // of 60% and 90% is over the alarm threshold, for the overall limit and a category limit alike.
+    it('alerts in the totals by the account thresholds', async () => {
+      const { cookie } = await signIn();
+      await create(cookie, { categoryId: STREAMING_ID, amount: 95 });
+      await putBudget(cookie, {
+        monthlyLimit: 100,
+        categories: [{ categoryId: STREAMING_ID, monthlyLimit: 100 }],
+      }).expect(200);
+      // With the defaults 95% is near.
+      expect(await getTotals(cookie)).toMatchObject({
+        budgetAlert: 'near',
+        categories: [{ budgetAlert: 'near' }],
+      });
+
+      await putBudget(cookie, {
+        budgetWarningPercent: 60,
+        budgetAlarmPercent: 90,
+      }).expect(200);
+
+      expect(await getTotals(cookie)).toMatchObject({
+        monthly: '95.00',
+        monthlyLimit: '100.00',
+        budgetAlert: 'alarm',
+        categories: [{ monthlyLimit: '100.00', budgetAlert: 'alarm' }],
+      });
+    });
+
+    it("keeps each account's thresholds to itself", async () => {
+      const { owner, other } = await twoAccounts();
+      await putBudget(owner.cookie, {
+        budgetWarningPercent: 50,
+        budgetAlarmPercent: 75,
+      }).expect(200);
+      await create(other.cookie, { amount: 80 });
+      await putBudget(other.cookie, { monthlyLimit: 100 }).expect(200);
+
+      expect(thresholdsOf(await getBudget(other.cookie))).toEqual({
+        budgetWarningPercent: '80.00',
+        budgetAlarmPercent: '100.00',
+      });
+      // 80% under the other account's own defaults: near, not the owner's alarm.
+      expect((await getTotals(other.cookie)).budgetAlert).toBe('near');
+      expect(thresholdsOf(await getBudget(owner.cookie))).toEqual({
+        budgetWarningPercent: '50.00',
+        budgetAlarmPercent: '75.00',
+      });
     });
   });
 });

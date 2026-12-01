@@ -112,10 +112,13 @@ export interface LimitForecast {
 }
 
 // GET /subscriptions/forecast: the overall limit and the limit of the subscription's category after
-// the save; null for a limit that is not set (or no usable category).
+// the save; null for a limit that is not set (or no usable category). The account's alert
+// thresholds (S-20) come along, so the form can name the alarm threshold it goes over.
 export interface BudgetForecastResponse {
   overall: LimitForecast | null;
   category: LimitForecast | null;
+  budgetWarningPercent: string; // "80.00"
+  budgetAlarmPercent: string; // "100.00"
 }
 
 // One category on the budget page with its settings (S-07: the duplicate threshold; S-08: the
@@ -129,9 +132,12 @@ export interface CategoryBudget {
 // GET and PUT /budget: the user's default threshold (DEFAULT_DUPLICATE_THRESHOLD until they save
 // one) and every category of the user, defaults first, in the order of GET /categories. A category
 // without a stored threshold shows the user's current default. The overall limit is null until
-// the user saves one.
+// the user saves one. The limit alert thresholds (S-20) apply to every limit of the account and are
+// "80.00" and "100.00" until the user saves a pair.
 export interface BudgetResponse {
   defaultDuplicateThreshold: number;
   monthlyLimit: string | null;
+  budgetWarningPercent: string;
+  budgetAlarmPercent: string;
   categories: CategoryBudget[];
 }

@@ -221,6 +221,102 @@ describe('UpdateBudgetDto', () => {
     ).toEqual(['categories']);
   });
 
+  // The oracle is the S-20 plan (phase 1 item 4): the alert thresholds go as a pair of JSON
+  // numbers from 0 to 100 with at most two decimals, the warning strictly below the alarm.
+  it.each([
+    [60, 92.5],
+    [0, 100],
+    [80, 100],
+    [99.98, 99.99],
+    [0, 0.01],
+  ])(
+    'accepts only the thresholds %j / %j',
+    async (budgetWarningPercent, budgetAlarmPercent) => {
+      expect(
+        await failedProperties({ budgetWarningPercent, budgetAlarmPercent }),
+      ).toEqual([]);
+    },
+  );
+
+  it.each([
+    [
+      'only a warning threshold',
+      { budgetWarningPercent: 60 },
+      ['budgetAlarmPercent'],
+    ],
+    [
+      'only an alarm threshold',
+      { budgetAlarmPercent: 90 },
+      ['budgetWarningPercent'],
+    ],
+    [
+      'a null warning threshold',
+      { budgetWarningPercent: null, budgetAlarmPercent: 90 },
+      ['budgetWarningPercent'],
+    ],
+    [
+      'a null alarm threshold',
+      { budgetWarningPercent: 60, budgetAlarmPercent: null },
+      ['budgetAlarmPercent'],
+    ],
+    [
+      'equal thresholds',
+      { budgetWarningPercent: 90, budgetAlarmPercent: 90 },
+      ['budgetWarningPercent'],
+    ],
+    [
+      'a warning above the alarm',
+      { budgetWarningPercent: 95, budgetAlarmPercent: 90 },
+      ['budgetWarningPercent'],
+    ],
+    [
+      'an alarm above 100',
+      { budgetWarningPercent: 60, budgetAlarmPercent: 100.01 },
+      ['budgetAlarmPercent'],
+    ],
+    [
+      'a warning below 0',
+      { budgetWarningPercent: -1, budgetAlarmPercent: 90 },
+      ['budgetWarningPercent'],
+    ],
+    [
+      'a warning with three decimals',
+      { budgetWarningPercent: 60.125, budgetAlarmPercent: 90 },
+      ['budgetWarningPercent'],
+    ],
+    [
+      'a threshold as a string',
+      { budgetWarningPercent: 60, budgetAlarmPercent: '90' },
+      ['budgetAlarmPercent'],
+    ],
+  ])('refuses %s', async (_case, body, failed) => {
+    expect(await failedProperties(body)).toEqual(failed);
+  });
+
+  it('names the rule when the warning is not below the alarm', async () => {
+    const dto = plainToInstance(UpdateBudgetDto, {
+      budgetWarningPercent: 90,
+      budgetAlarmPercent: 90,
+    });
+    const [error] = await validate(dto);
+    expect(error.constraints).toEqual({
+      belowAlarmPercent:
+        'budgetWarningPercent must be lower than budgetAlarmPercent',
+    });
+  });
+
+  it('accepts the thresholds together with the other fields', async () => {
+    expect(
+      await failedProperties({
+        defaultDuplicateThreshold: 4,
+        monthlyLimit: 200,
+        budgetWarningPercent: 60,
+        budgetAlarmPercent: 90,
+        ...threshold(1),
+      }),
+    ).toEqual([]);
+  });
+
   it('accepts all three fields together', async () => {
     expect(
       await failedProperties({

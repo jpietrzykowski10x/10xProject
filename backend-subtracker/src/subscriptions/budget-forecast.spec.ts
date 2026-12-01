@@ -26,10 +26,18 @@ const candidate = (
   ...overrides,
 });
 
+// The default alert thresholds (80% and 100%) unless a test names its own.
 const limits = (
   monthlyLimit: string | null,
   byCategory: Record<string, string | null> = {},
-) => ({ monthlyLimit, limitByCategory: new Map(Object.entries(byCategory)) });
+  budgetWarningPercent = '80.00',
+  budgetAlarmPercent = '100.00',
+) => ({
+  monthlyLimit,
+  limitByCategory: new Map(Object.entries(byCategory)),
+  budgetWarningPercent,
+  budgetAlarmPercent,
+});
 
 // The oracle is the S-19 plan (phase 2): the state of each limit after the save, worked out with the
 // same rule as the alert of the totals (S-08 budget-alert.ts), on whole grosze. The overall limit
@@ -41,8 +49,43 @@ describe('budgetForecast', () => {
     ).toEqual({
       overall: null,
       category: null,
+      budgetWarningPercent: '80.00',
+      budgetAlarmPercent: '100.00',
     });
   });
+
+  // The oracle is the S-20 plan ("Implementation Approach"): the forecast uses the account's
+  // thresholds, here 60% and 90% of a 100 zł limit, and gives them back for the form's text.
+  it.each([
+    // 50 + 9.99 = 59.99%: no alert
+    ['9.99', BudgetAlert.NONE, '0.00'],
+    // exactly 60%
+    ['10.00', BudgetAlert.NEAR, '0.00'],
+    // exactly 90% is not over the alarm threshold
+    ['40.00', BudgetAlert.NEAR, '0.00'],
+    // one grosz over 90%
+    ['40.01', BudgetAlert.ALARM, '0.00'],
+    // the limit itself is over the alarm threshold
+    ['50.00', BudgetAlert.ALARM, '0.00'],
+    // over the limit: exceeded, with the excess
+    ['50.01', BudgetAlert.EXCEEDED, '0.01'],
+  ])(
+    'adds %s zł to 50 zł of a 100 zł limit with thresholds 60 / 90 as %s',
+    (amount, alert, overBy) => {
+      const forecast = budgetForecast(
+        [row('50.00')],
+        limits('100.00', { [STREAMING]: '100.00' }, '60.00', '90.00'),
+        candidate(amount),
+      );
+
+      expect(forecast.overall).toMatchObject({ alert, overBy });
+      expect(forecast.category).toMatchObject({ alert, overBy });
+      expect(forecast).toMatchObject({
+        budgetWarningPercent: '60.00',
+        budgetAlarmPercent: '90.00',
+      });
+    },
+  );
 
   it.each([
     // 150 + 9.99 of 200 = 79.99%: no alert

@@ -18,8 +18,13 @@ describe('Subscriptions — cost totals (e2e)', () => {
   // recognisable address and is removed at the end.
   const e2e = createE2eApp({ addressPrefix: 'e2e-subscriptions-totals-' });
   const { signIn } = e2e;
-  const { postSubscription, putSubscription, postCategory, getTotals } =
-    subscriptionRequests(e2e);
+  const {
+    postSubscription,
+    putSubscription,
+    postCategory,
+    getTotals,
+    putBudget,
+  } = subscriptionRequests(e2e);
 
   beforeAll(() => e2e.start());
 
@@ -158,6 +163,31 @@ describe('Subscriptions — cost totals (e2e)', () => {
           monthlyLimit: null,
           budgetAlert: 'none',
         },
+      ],
+    });
+  });
+
+  // S-20: with the account's thresholds of 60% and 90%, 95.00 zł of 100.00 zł is over the alarm
+  // threshold, for the overall limit and for the category limit (the S-20 plan, phase 1 item 6).
+  it('alerts by the account thresholds, overall and per category', async () => {
+    const { cookie } = await signIn();
+    await postSubscription(
+      cookie,
+      subscriptionBody({ categoryId: STREAMING.id, amount: 95 }),
+    ).expect(201);
+    await putBudget(cookie, {
+      monthlyLimit: 100,
+      budgetWarningPercent: 60,
+      budgetAlarmPercent: 90,
+      categories: [{ categoryId: STREAMING.id, monthlyLimit: 100 }],
+    }).expect(200);
+
+    expect(await getTotals(cookie)).toMatchObject({
+      monthly: '95.00',
+      monthlyLimit: '100.00',
+      budgetAlert: 'alarm',
+      categories: [
+        { category: STREAMING, monthlyLimit: '100.00', budgetAlert: 'alarm' },
       ],
     });
   });

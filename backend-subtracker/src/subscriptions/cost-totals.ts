@@ -1,5 +1,9 @@
 import { fromGrosze, toGrosze } from '../shared/money/grosze.js';
-import { BudgetAlert, budgetAlert } from './budget-alert.js';
+import {
+  type BudgetAlert,
+  budgetAlert,
+  type BudgetAlertThresholds,
+} from './budget-alert.js';
 import {
   type DuplicateThresholds,
   duplicateWarning,
@@ -47,27 +51,48 @@ interface CategorySum {
   subscriptionCount: number;
 }
 
-// A user's budget settings as the totals need them: the duplicate thresholds (S-07) and the
-// monthly limits (S-08) in the API's amount format. A null limit, or a category missing from the
-// map, means no limit.
+// A user's budget settings as the totals need them: the duplicate thresholds (S-07), the
+// monthly limits (S-08) in the API's amount format and the limit alert thresholds (S-20, "80.00"),
+// one pair for every limit of the account. A null limit, or a category missing from the map, means
+// no limit.
 export interface UserBudgetSettings extends DuplicateThresholds {
   monthlyLimit: string | null;
   limitByCategory: ReadonlyMap<string, string | null>;
+  budgetWarningPercent: string;
+  budgetAlarmPercent: string;
 }
 
-const alertOf = (spentGrosze: number, limit: string | null): BudgetAlert =>
-  budgetAlert(spentGrosze, limit === null ? null : toGrosze(limit));
+// The alert thresholds of the settings in the form budgetAlert takes.
+export const alertThresholdsOf = (
+  settings: Pick<
+    UserBudgetSettings,
+    'budgetWarningPercent' | 'budgetAlarmPercent'
+  >,
+): BudgetAlertThresholds => ({
+  warningPercent: settings.budgetWarningPercent,
+  alarmPercent: settings.budgetAlarmPercent,
+});
+
+// A limit in the API's amount format against a monthly sum, under the user's thresholds.
+export const alertOf = (
+  spentGrosze: number,
+  limit: string | null,
+  thresholds: BudgetAlertThresholds,
+): BudgetAlert =>
+  budgetAlert(spentGrosze, limit === null ? null : toGrosze(limit), thresholds);
 
 // The cost totals of rows already filtered to COUNTED_STATUSES. Everything is summed in whole
 // grosze; the monthly total is the sum of the per-subscription rounded amounts, never the yearly
 // sum divided by 12. Categories go from the highest monthly cost down, a tie by the name in
 // Polish order, then by id, so the order never depends on the input order. `settings` are the
 // user's duplicate thresholds (a category without a stored one has the user's default) and
-// monthly limits, each compared with the same monthly sum the response shows.
+// monthly limits, each compared with the same monthly sum the response shows, under the user's
+// alert thresholds.
 export function costTotals(
   rows: readonly CostTotalsRow[],
   settings: UserBudgetSettings,
 ): CostTotalsResponse {
+  const thresholds = alertThresholdsOf(settings);
   const sums = new Map<string, CategorySum>();
   for (const row of rows) {
     const grosze = toGrosze(row.amount);
@@ -103,7 +128,7 @@ export function costTotals(
         duplicateThreshold,
       ),
       monthlyLimit,
-      budgetAlert: alertOf(sum.monthly, monthlyLimit),
+      budgetAlert: alertOf(sum.monthly, monthlyLimit, thresholds),
     };
   });
   const monthly = ordered.reduce((total, sum) => total + sum.monthly, 0);
@@ -111,7 +136,7 @@ export function costTotals(
     monthly: fromGrosze(monthly),
     yearly: fromGrosze(ordered.reduce((total, sum) => total + sum.yearly, 0)),
     monthlyLimit: settings.monthlyLimit,
-    budgetAlert: alertOf(monthly, settings.monthlyLimit),
+    budgetAlert: alertOf(monthly, settings.monthlyLimit, thresholds),
     categories,
   };
 }
