@@ -216,6 +216,9 @@ To rozjazd typu *docs* — kod i operacje są spójne z decyzją, dokument nie.
   dotyczył tylko komentarza w `be/subscriptions/services/categories.service.ts:31-32`, który opisywał odmowę jako
   „nieaktualną listę”. Komentarz poprawiony (strona *code*); D-04 i pozycja #3 rankingu zamknięte. Odmowa
   `category_in_use` nie należy do kodów, które wywołują alarm, więc skutkiem była tylko myląca linia `warn` w logu.
+- **Q-05 — odpowiedź operatora:** API na produkcji działa zawsze jako jeden proces (bez kilku instancji).
+  Bramka „mail o blokadzie najwyżej raz na godzinę” w pamięci procesu wystarcza; R-18 przechodzi z *declared*
+  na *enforced* przy założeniu jednego procesu, pozycja #4 rankingu zamknięta.
 - Z listy *Stale documents* poprawione w PRD także `prd:98` i `prd:101` (FR-017 zrealizowane w S-20).
   Wpisy w `roadmap.md` (`:71`, `:195`) i w archiwalnych briefach zostają bez zmian — archiwum jest tylko do odczytu,
   a roadmapa opisuje stan z chwili zamknięcia pozycji.
