@@ -320,6 +320,17 @@ describe('The password of the signed-in account (e2e)', () => {
     });
   });
 
+  it('refuses a change sent from a foreign site', async () => {
+    const { address, linkCookie } = await accountWithPassword();
+
+    await putPassword(linkCookie, NEW_PASSWORD)
+      .set('Origin', 'https://example.com')
+      .set('Sec-Fetch-Site', 'cross-site')
+      .expect(403);
+
+    await postSignIn(address, PASSWORD).expect(200);
+  });
+
   it('needs a session', async () => {
     await http().get('/account/password').expect(401);
     await http()

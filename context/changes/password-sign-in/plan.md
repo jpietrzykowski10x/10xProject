@@ -481,12 +481,12 @@ Nowe kolumny są nullable albo mają wartość domyślną, więc obecne konta i 
 
 #### Automated
 
-- [x] 4.1 e2e: konto bez hasła ustawia je bez obecnego; konto z hasłem bez niego dostaje `current_password_required`, a ze złym `current_password_wrong`
-- [x] 4.2 e2e: sesja z linku młodsza niż 15 minut zmienia hasło bez obecnego, a starsza sesja z linku i sesja z hasła go wymagają
-- [x] 4.3 e2e: bieżąca sesja działa, inne sesje i niezużyte linki nie; stare hasło daje 401, nowe działa
-- [x] 4.4 e2e: po zmianie wychodzi jeden mail `PASSWORD_CHANGED`, a po odmowie żaden
-- [x] 4.5 e2e: dwie równoczesne zmiany nie zostawiają mieszanego stanu, a usunięcie konta usuwa hash
-- [x] 4.6 `npm run test:e2e`, `npm test` i `npm run lint` przechodzą po fazie 4
+- [x] 4.1 e2e: konto bez hasła ustawia je bez obecnego; konto z hasłem bez niego dostaje `current_password_required`, a ze złym `current_password_wrong` — e1d59ca
+- [x] 4.2 e2e: sesja z linku młodsza niż 15 minut zmienia hasło bez obecnego, a starsza sesja z linku i sesja z hasła go wymagają — e1d59ca
+- [x] 4.3 e2e: bieżąca sesja działa, inne sesje i niezużyte linki nie; stare hasło daje 401, nowe działa — e1d59ca
+- [x] 4.4 e2e: po zmianie wychodzi jeden mail `PASSWORD_CHANGED`, a po odmowie żaden — e1d59ca
+- [x] 4.5 e2e: dwie równoczesne zmiany nie zostawiają mieszanego stanu, a usunięcie konta usuwa hash — e1d59ca
+- [x] 4.6 `npm run test:e2e`, `npm test` i `npm run lint` przechodzą po fazie 4 — e1d59ca
 
 ### Phase 5: Ekrany logowania, rejestracji i aktywacji
 
