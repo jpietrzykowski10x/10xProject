@@ -4,6 +4,7 @@ export const JOB_NAMES = [
   'auth-cleanup',
   'trial-reminder',
   'watchdog-liveness',
+  'alert-summary',
 ] as const;
 export type JobName = (typeof JOB_NAMES)[number];
 

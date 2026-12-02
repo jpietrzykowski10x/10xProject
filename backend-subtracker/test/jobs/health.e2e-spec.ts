@@ -145,6 +145,7 @@ describe('Health — job state (e2e)', () => {
         'auth-cleanup': 'ok',
         'trial-reminder': 'ok',
         'watchdog-liveness': 'ok',
+        'alert-summary': 'ok',
       });
     });
 
@@ -156,6 +157,7 @@ describe('Health — job state (e2e)', () => {
         'auth-cleanup': 'ok',
         'trial-reminder': 'ok',
         'watchdog-liveness': 'ok',
+        'alert-summary': 'ok',
       });
     });
   });

@@ -258,6 +258,14 @@ sukces → komunikat w regionie `role="status"` „Zapisano.”; błąd → przy
 „Spróbuj ponownie”. Nieoczekiwane błędy zgłaszane przez `ErrorReporter` (CLAUDE.md, S-15). Wygląd z tokenów motywu
 (`lessons.md`), trzy szerokości bez przewijania w poziomie.
 
+#### 2a. Nazwa „Podsumowanie” zamiast „Dashboard” (dopisek, decyzja właściciela 2026-12-02)
+
+**File**: `fe/layout/app-shell/app-shell.ts` (+ `app-shell.spec.ts`), `fe/pages/dashboard/dashboard.html` (+ spec, jeśli sprawdza nagłówek)
+
+**Intent**: Polska nazwa strony w menu i nagłówku, zgodna z linkiem w mailu („Otwórz podsumowanie w SubTrackerze”, zmienione w fazie 2).
+
+**Contract**: etykieta menu i nagłówek strony „Podsumowanie”; ścieżka `/dashboard`, nazwy komponentów i klasy CSS bez zmian; testy szukające „Dashboard” jako tekstu w UI poprawione.
+
 #### 3. Test w przeglądarce
 
 **File**: nowy `frontend-subtracker/e2e/browser/account-settings.e2e-spec.ts`
@@ -326,22 +334,22 @@ jeden mail od razu dla kont z alertami — zamierzone nadrobienie miesiąca. Wyc
 
 #### Automated
 
-- [x] 1.1 Migracja wygenerowana i zastosowana na `subtracker-db`: `npm run migration:show` pokazuje `AlertSummaryEmails` jako wykonaną
-- [x] 1.2 Testy jednostkowe backendu przechodzą: `npm test`
-- [x] 1.3 Testy e2e backendu przechodzą: `npm run test:e2e`
-- [x] 1.4 Lint i build backendu bez błędów: `npm run lint` i `npm run build`
+- [x] 1.1 Migracja wygenerowana i zastosowana na `subtracker-db`: `npm run migration:show` pokazuje `AlertSummaryEmails` jako wykonaną — 6722f5b
+- [x] 1.2 Testy jednostkowe backendu przechodzą: `npm test` — 6722f5b
+- [x] 1.3 Testy e2e backendu przechodzą: `npm run test:e2e` — 6722f5b
+- [x] 1.4 Lint i build backendu bez błędów: `npm run lint` i `npm run build` — 6722f5b
 
 ### Phase 2: Job miesięcznego podsumowania
 
 #### Automated
 
-- [ ] 2.1 Testy jednostkowe backendu przechodzą: `npm test`
-- [ ] 2.2 Testy e2e backendu przechodzą: `npm run test:e2e`
-- [ ] 2.3 Lint i build backendu bez błędów: `npm run lint` i `npm run build`
+- [x] 2.1 Testy jednostkowe backendu przechodzą: `npm test`
+- [x] 2.2 Testy e2e backendu przechodzą: `npm run test:e2e`
+- [x] 2.3 Lint i build backendu bez błędów: `npm run lint` i `npm run build`
 
 #### Manual
 
-- [ ] 2.4 Podgląd maila (tekst i HTML) dla konta z alertem limitu całościowego, alertem kategorii i ostrzeżeniem o duplikatach jest czytelny, a linki prowadzą do `/dashboard` i `/account`
+- [x] 2.4 Podgląd maila (tekst i HTML) dla konta z alertem limitu całościowego, alertem kategorii i ostrzeżeniem o duplikatach jest czytelny, a linki prowadzą do `/dashboard` i `/account`
 
 ### Phase 3: Przełącznik na `/account`
 

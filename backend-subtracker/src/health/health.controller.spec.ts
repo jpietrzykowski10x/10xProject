@@ -82,6 +82,7 @@ describe('HealthController', () => {
         'auth-cleanup': 'failed',
         'trial-reminder': 'stale',
         'watchdog-liveness': 'stale',
+        'alert-summary': 'stale',
       },
     });
     expect(query).toHaveBeenCalledWith('SELECT 1');

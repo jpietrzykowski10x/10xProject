@@ -32,6 +32,7 @@ const ALL_OK = {
   'auth-cleanup': 'ok',
   'trial-reminder': 'ok',
   'watchdog-liveness': 'ok',
+  'alert-summary': 'ok',
 };
 
 function apiAnswer(jobs: unknown = ALL_OK, bootId = BOOT_ID): HttpAnswer {
