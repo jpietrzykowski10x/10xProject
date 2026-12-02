@@ -352,27 +352,27 @@ Nie dotyczy (bez zmian bazy i kontraktu HTTP). Każda faza to osobny commit; cof
 
 #### Automated
 
-- [x] 2.1 Testy backendu przechodzą: `cd backend-subtracker && npm test`
-- [x] 2.2 Lint backendu przechodzi: `cd backend-subtracker && npm run lint`
-- [x] 2.3 Celowe zepsucie: dodanie wartości do unii `PaymentMethod` we froncie czerwieni spec; zmiana `AMOUNT_MAX` we froncie też; po cofnięciu zielono
-- [x] 2.4 Walidacja progów bez zmian: `cd backend-subtracker && npx vitest run src/subscriptions/dtos/update-budget.dto.spec.ts` i `npx vitest run --config ./vitest.config.e2e.ts test/subscriptions/budget.e2e-spec.ts`
+- [x] 2.1 Testy backendu przechodzą: `cd backend-subtracker && npm test` — 4650ff9
+- [x] 2.2 Lint backendu przechodzi: `cd backend-subtracker && npm run lint` — 4650ff9
+- [x] 2.3 Celowe zepsucie: dodanie wartości do unii `PaymentMethod` we froncie czerwieni spec; zmiana `AMOUNT_MAX` we froncie też; po cofnięciu zielono — 4650ff9
+- [x] 2.4 Walidacja progów bez zmian: `cd backend-subtracker && npx vitest run src/subscriptions/dtos/update-budget.dto.spec.ts` i `npx vitest run --config ./vitest.config.e2e.ts test/subscriptions/budget.e2e-spec.ts` — 4650ff9
 
 #### Manual
 
-- [x] 2.5 Lista par w specu zgadza się z listą w planie; każda pominięta para ma komentarz z powodem
+- [x] 2.5 Lista par w specu zgadza się z listą w planie; każda pominięta para ma komentarz z powodem — 4650ff9
 
 ### Phase 3: Wspólne wektory kwoty miesięcznej (K3)
 
 #### Automated
 
-- [ ] 3.1 Testy backendu przechodzą: `cd backend-subtracker && npm test`
-- [ ] 3.2 Testy frontu przechodzą (obie strefy czasowe, jak CI): `cd frontend-subtracker && npm run test:ci`
-- [ ] 3.3 Lint backendu przechodzi: `cd backend-subtracker && npm run lint`
-- [ ] 3.4 Celowe zepsucie: `Math.round` → `Math.floor` w BE `monthlyGrosze` czerwieni spec kontraktowy; to samo we froncie czerwieni spec FE; po cofnięciu zielono
+- [x] 3.1 Testy backendu przechodzą: `cd backend-subtracker && npm test`
+- [x] 3.2 Testy frontu przechodzą (obie strefy czasowe, jak CI): `cd frontend-subtracker && npm run test:ci`
+- [x] 3.3 Lint backendu przechodzi: `cd backend-subtracker && npm run lint`
+- [x] 3.4 Celowe zepsucie: `Math.round` → `Math.floor` w BE `monthlyGrosze` czerwieni spec kontraktowy; to samo we froncie czerwieni spec FE; po cofnięciu zielono
 
 #### Manual
 
-- [ ] 3.5 Każdy wektor ma komentarz z ręcznym wyliczeniem, zgodnym z test-plan §2
+- [x] 3.5 Każdy wektor ma komentarz z ręcznym wyliczeniem, zgodnym z test-plan §2
 
 ### Phase 4: Domknięcie dokumentacji i pełne zestawy
 
