@@ -1,7 +1,7 @@
 # Raport architektoniczny — moduł 4 (10xArchitect)
 
-> **SZKIC 2026-12-02.** Sekcje 1–3 i 5 są zbudowane z artefaktów. Sekcja 4 czeka na `plan.md` z `/10x-plan
-> refactor-opportunities` (decyzja właściciela), sekcja 6 na tekst właściciela. Weryfikacja ast-grepem (L3, L4) zrobiona.
+> **SZKIC 2026-12-02.** Sekcje 1–5 są zbudowane z artefaktów (plan L4 przed `/10x-plan-review`), sekcja 6
+> to decyzje właściciela.
 
 ## 1. Opisany projekt
 
@@ -60,7 +60,23 @@ charakteryzujących); (3) nazwany komparator kolejności kategorii (S). Odrzucon
 „bez monorepo” i nie przeżyje deployu na FreeBSD), generacja z OpenAPI (L), ujednolicenie `toGrosze` (różnica celowa),
 K5 „dwie drogi zmiany statusu” (to przeprojektowanie pojęć biznesowych → plan 02 z L5).
 
-**Wybrana opcja, czego NIE robimy, fazy i weryfikacja:** _do uzupełnienia po `/10x-plan refactor-opportunities`._
+**Wybrana opcja** (`refactor-opportunities/plan.md`): #1, **strażnik kontraktu BE↔FE** w zakresie K1 + K2a + K3.
+Docelowy kształt: ręczne kopie zostają (świadome decyzje), ale specy w `backend-subtracker/test/contract/` czytają źródła
+frontu przez AST TypeScriptu (`subscription-labels.ts` importuje `@angular/common`, więc import wprost odpada) i czerwienią
+job `backend`, gdy para się rozjedzie.
+
+**Czego świadomie NIE robimy:** wspólnego pakietu typów ani OpenAPI, etykiet w odpowiedzi API, kształtu interfejsów (tylko
+wartości), pary 'mies.' vs '/ mies.' (różne formaty), ujednolicenia `toGrosze`, K4–K6.
+
+**Fazy** (każda osobny commit, specy wchodzą zielone — opisują dzisiejszy stan — a skuteczność dowodzi celowe zepsucie):
+1. Czytnik źródła frontu z własnym specem + zgodność etykiet alertów (mail vs front) — auto: `npm test`, lint, testy FE,
+   celowe zepsucie słowa; ręcznie: czytelność komunikatu błędu.
+2. Zgodność wartości sześciu unii/enumów i stałych kontraktu — auto: testy, lint, zepsucie unii i `AMOUNT_MAX`; ręcznie:
+   lista par zgodna z planem.
+3. Wspólne wektory kwoty miesięcznej (liczone ręcznie) w specu FE i BE — auto: testy obu stron, `Math.round` →
+   `Math.floor` czerwieni oba specy; ręcznie: wyliczenie przy każdym wektorze.
+4. Domknięcie: komentarze „kept in step by hand” → wskazanie specu, `backend-patterns.md`, `test-plan.md` §6.3 — auto:
+   pełne zestawy, grep = 0; ręcznie: dokumenty zrozumiałe bez planu.
 
 ## 5. Domena wg DDD (L5)
 
@@ -83,4 +99,12 @@ K5 „dwie drogi zmiany statusu” (to przeprojektowanie pojęć biznesowych →
 
 ## 6. Decyzje, które należą do mnie
 
-_Do napisania przez właściciela (3–5 zdań): co AI podpowiedziało, a co rozstrzygnąłem sam i dlaczego._
+AI zmapowało kod, wskazało miejsca niezgodne z dokumentacją i zaproponowało kolejność napraw, ale o tym, jak ma działać
+produkt, decydowałem ja. Zaakceptowałem ryzyko, że przypomnienie o końcu triala przepadnie, jeśli serwer padnie tuż przed
+wysyłką, bo taka awaria jest rzadka, a wolę stracić jeden mail, niż wysłać go dwa razy. Zostawiłem „Usuń” przy każdej
+własnej kategorii, także takiej z subskrypcjami: backend i tak musi sprawdzić to przy usuwaniu, bo stan mógł się zmienić
+od otwarcia strony, a użytkownik dostaje jasny komunikat, dlaczego się nie udało. Zgodziłem się, by kopie bazy trzymały
+dane usuniętego konta do 180 dni, choć PRD mówiło o 30, bo po awarii muszę mieć z czego odtworzyć bazę; ten okres opiszę
+w polityce prywatności. Z rankingu refaktoryzacji wybrałem strażnika kontraktu, a nie przebudowę odświeżania sum, bo
+tylko ten dług przechodził dziś przez wszystkie bramki CI; parę 'mies.' i '/ mies.' zostawiłem poza nim, bo to dwa różne
+formaty, a nie kopia jednego tekstu.
