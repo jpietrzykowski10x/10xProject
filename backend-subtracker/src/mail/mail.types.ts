@@ -7,6 +7,8 @@ export enum MailType {
   ACCOUNT_BLOCKED = 'ACCOUNT_BLOCKED',
   ACCOUNT_UNBLOCKED = 'ACCOUNT_UNBLOCKED',
   SESSIONS_RESET = 'SESSIONS_RESET',
+  // Somebody tried to register an address that already has a confirmed account (S-22).
+  ACCOUNT_EXISTS = 'ACCOUNT_EXISTS',
 }
 
 // Replaces the address of a deleted account in the mail archive: a valid address in the reserved

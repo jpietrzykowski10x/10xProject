@@ -11,6 +11,10 @@ export const PRIVACY_POLICY_VERSION = '0-placeholder';
 // them, in milliseconds.
 export const CLEANUP_RETENTION = 7 * 24 * 60 * 60 * 1000;
 
+// The mail about a registration attempt on a taken address goes out at most this often, in
+// milliseconds: anyone can make the attempt, so it must not flood the owner's inbox.
+export const ACCOUNT_EXISTS_MAIL_INTERVAL = 60 * 60 * 1000;
+
 // A blocked account asking for a link gets the mail about the block again at most this often, in
 // milliseconds: the 403 already says so on the page, and repeated requests must not flood the inbox.
 export const BLOCKED_MAIL_RESEND_INTERVAL = 60 * 60 * 1000;

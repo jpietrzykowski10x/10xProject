@@ -36,6 +36,31 @@ export function magicLinkMail({
   };
 }
 
+// The link of a registration with a password. Using it turns that password on, so the mail warns an
+// owner of the mailbox who did not register: whoever did knows the password.
+export function passwordActivationMail({
+  link,
+}: {
+  link: string;
+}): MailContent {
+  const paragraphs = [
+    'Użycie linku włączy hasło podane przy rejestracji oraz potwierdzi oświadczenie, że masz ukończone 18 lat, i akceptację polityki prywatności SubTrackera.',
+    `Link jest ważny ${MAGIC_LINK_TTL_MINUTES} minut i działa jeden raz. Nowy link unieważnia poprzednie.`,
+    'Jeśli to nie Ty zakładasz konto, nie klikaj w link: osoba, która je zakłada, mogłaby logować się swoim hasłem.',
+  ];
+
+  return {
+    subject: 'Aktywacja konta w SubTrackerze',
+    text: [`Otwórz link, aby aktywować konto:\n${link}`, ...paragraphs].join(
+      '\n\n',
+    ),
+    html: [
+      `<p><a href="${escapeHtml(link)}">Aktywuj konto w SubTrackerze</a></p>`,
+      ...paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`),
+    ].join(''),
+  };
+}
+
 // The contact address comes from SUPPORT_EMAIL, the link from FRONTEND_URL: both are escaped in
 // the HTML like any other value.
 
@@ -62,6 +87,25 @@ export function accountBlockedMail({
 export interface SignInAgainMailInput {
   // The sign-in page of the frontend.
   signInLink: string;
+}
+
+// To the owner of a confirmed account when somebody registers its address with a password.
+export function accountExistsMail({
+  signInLink,
+}: SignInAgainMailInput): MailContent {
+  const paragraphs = [
+    'Ktoś próbował zarejestrować konto w SubTrackerze na Twój adres. Konto już istnieje i nic się w nim nie zmieniło.',
+    'Jeśli to Ty próbowałeś w ten sposób dodać hasło, zrób to po zalogowaniu, w zakładce Konto.',
+    'Jeśli to nie Ty, zignoruj tę wiadomość.',
+  ];
+  return {
+    subject: 'Próba rejestracji na Twój adres w SubTrackerze',
+    text: [...paragraphs, `Logowanie: ${signInLink}`].join('\n\n'),
+    html: [
+      ...paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`),
+      `<p><a href="${escapeHtml(signInLink)}">Zaloguj się do SubTrackera</a></p>`,
+    ].join(''),
+  };
 }
 
 export function accountUnblockedMail({

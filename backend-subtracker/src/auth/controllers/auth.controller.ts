@@ -33,12 +33,13 @@ export class AuthController {
   ) {}
 
   // Answers the same whether or not the address has an account; only a blocked account gets a 403
-  // with the contact address (AccountBlockedException).
+  // with the contact address (AccountBlockedException). A banned password gets a 400 whatever the
+  // address (PasswordBannedException).
   @Public()
   @Post('register')
   @HttpCode(HttpStatus.ACCEPTED)
   register(@Body() dto: RegisterDto): Promise<void> {
-    return this.auth.register(dto.email);
+    return this.auth.register(dto.email, dto.password);
   }
 
   // Answers the same whether or not the address has an account; only a blocked account gets a 403

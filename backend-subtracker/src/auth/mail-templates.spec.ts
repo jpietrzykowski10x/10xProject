@@ -1,6 +1,8 @@
 import {
   accountBlockedMail,
+  accountExistsMail,
   accountUnblockedMail,
+  passwordActivationMail,
   sessionsResetMail,
 } from './mail-templates.js';
 
@@ -58,5 +60,44 @@ describe('account access mail', () => {
       expect(mail.html).not.toContain('"><b>');
       expect(mail.html).toContain('&quot;&gt;&lt;b&gt;x');
     });
+  });
+});
+
+describe('passwordActivationMail', () => {
+  const link =
+    'https://app.example.com/auth/verify#token=x&activation=password';
+
+  it('gives the link and warns an owner who did not register', () => {
+    const mail = passwordActivationMail({ link });
+
+    expect(mail.text).toContain(link);
+    for (const body of [mail.text, mail.html]) {
+      expect(body).toContain('nie klikaj w link');
+      expect(body).toContain('15 minut');
+    }
+  });
+
+  it('escapes the link in the HTML', () => {
+    expect(
+      passwordActivationMail({ link: 'https://a/"><b>x' }).html,
+    ).not.toContain('"><b>');
+  });
+});
+
+describe('accountExistsMail', () => {
+  it('tells what happened, where a password is set and where to sign in', () => {
+    const mail = accountExistsMail({ signInLink: SIGN_IN });
+
+    for (const body of [mail.text, mail.html]) {
+      expect(body).toContain('próbował zarejestrować konto');
+      expect(body).toContain('w zakładce Konto');
+      expect(body).toContain(SIGN_IN);
+    }
+  });
+
+  it('escapes the link in the HTML', () => {
+    expect(
+      accountExistsMail({ signInLink: 'https://a/"><b>x' }).html,
+    ).not.toContain('"><b>');
   });
 });

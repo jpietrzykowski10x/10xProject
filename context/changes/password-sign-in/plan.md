@@ -457,25 +457,25 @@ Nowe kolumny są nullable albo mają wartość domyślną, więc obecne konta i 
 
 #### Automated
 
-- [x] 2.1 e2e: dobre hasło daje sesję ze sposobem `password`, a magic link na tym samym koncie dalej działa
-- [x] 2.2 e2e: nieznany adres, złe hasło i konto bez hasła dają identyczne 401, a za każdym razem wykonuje się jedno sprawdzenie argon2
-- [x] 2.3 e2e: zablokowane konto daje 401 przy złym i 403 przy dobrym haśle
-- [x] 2.4 e2e: hasło nie pojawia się w żadnej linii logu, także przy 500 i błędzie walidacji; złe hasło nie zostawia linii `Denials`
-- [x] 2.5 `npm test`, `npm run test:e2e` i `npm run lint` przechodzą po fazie 2
+- [x] 2.1 e2e: dobre hasło daje sesję ze sposobem `password`, a magic link na tym samym koncie dalej działa — 0f9dc5e
+- [x] 2.2 e2e: nieznany adres, złe hasło i konto bez hasła dają identyczne 401, a za każdym razem wykonuje się jedno sprawdzenie argon2 — 0f9dc5e
+- [x] 2.3 e2e: zablokowane konto daje 401 przy złym i 403 przy dobrym haśle — 0f9dc5e
+- [x] 2.4 e2e: hasło nie pojawia się w żadnej linii logu, także przy 500 i błędzie walidacji; złe hasło nie zostawia linii `Denials` — 0f9dc5e
+- [x] 2.5 `npm test`, `npm run test:e2e` i `npm run lint` przechodzą po fazie 2 — 0f9dc5e
 
 ### Phase 3: API rejestracji z hasłem
 
 #### Automated
 
-- [ ] 3.1 e2e: po rejestracji z hasłem logowanie hasłem przed użyciem linku daje 401, a po nim działa
-- [ ] 3.2 e2e: nowsza rejestracja albo prośba o link unieważnia starsze oczekujące hasło
-- [ ] 3.3 e2e: rejestracja z hasłem na potwierdzone konto nie zmienia hasła, zgód ani linków i wysyła najwyżej jeden mail na godzinę, także przy równoczesnych żądaniach
-- [ ] 3.4 e2e: rejestracja z hasłem na zajęty adres daje tę samą odpowiedź co rejestracja magic linkiem na zajęty adres
-- [ ] 3.5 e2e: po rejestracji z hasłem zwykły link potwierdza konto bez hasła
-- [ ] 3.6 e2e: odpowiedź dla nowego i istniejącego adresu jest identyczna, a zakazane hasło daje to samo 400 dla obu
-- [ ] 3.7 Szablony maili nie zawierają hasła (`npm test`)
-- [ ] 3.8 `npm run test:e2e` i `npm run lint` przechodzą po fazie 3
-- [ ] 3.9 e2e: mail o blokadzie i `ACCOUNT_EXISTS` nie zatrzymują się nawzajem
+- [x] 3.1 e2e: po rejestracji z hasłem logowanie hasłem przed użyciem linku daje 401, a po nim działa
+- [x] 3.2 e2e: nowsza rejestracja albo prośba o link unieważnia starsze oczekujące hasło
+- [x] 3.3 e2e: rejestracja z hasłem na potwierdzone konto nie zmienia hasła, zgód ani linków i wysyła najwyżej jeden mail na godzinę, także przy równoczesnych żądaniach
+- [x] 3.4 e2e: rejestracja z hasłem na zajęty adres daje tę samą odpowiedź co rejestracja magic linkiem na zajęty adres
+- [x] 3.5 e2e: po rejestracji z hasłem zwykły link potwierdza konto bez hasła
+- [x] 3.6 e2e: odpowiedź dla nowego i istniejącego adresu jest identyczna, a zakazane hasło daje to samo 400 dla obu
+- [x] 3.7 Szablony maili nie zawierają hasła (`npm test`)
+- [x] 3.8 `npm run test:e2e` i `npm run lint` przechodzą po fazie 3
+- [x] 3.9 e2e: mail o blokadzie i `ACCOUNT_EXISTS` nie zatrzymują się nawzajem
 
 ### Phase 4: API konta: ustawienie i zmiana hasła
 

@@ -193,6 +193,19 @@ describe('Password sign-in (e2e)', () => {
     });
   });
 
+  // Login CSRF: a foreign page auto-posts the attacker's own password to sign the victim in.
+  it('refuses a password posted from a foreign site', async () => {
+    const address = await accountWithPassword();
+
+    const forged = await postSignIn(address, PASSWORD)
+      .set('Origin', 'https://example.com')
+      .set('Sec-Fetch-Site', 'cross-site')
+      .expect(403);
+
+    expect(forged.headers['set-cookie']).toBeUndefined();
+    await postSignIn(address, PASSWORD).expect(200);
+  });
+
   describe('validation', () => {
     it.each([
       ['no password', undefined],
