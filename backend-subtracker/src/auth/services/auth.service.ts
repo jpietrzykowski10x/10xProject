@@ -19,6 +19,7 @@ import {
 import { MailService } from '../../mail/services/mail.service.js';
 import { failureCodeOf } from '../../shared/database/failure-code.js';
 import type { AuthUser } from '../../shared/types/auth-user.js';
+import { verifyPassword } from '../../shared/security/password-hash.js';
 import { RoleCode } from '../../shared/types/role-code.js';
 import { Role } from '../../users/entities/role.entity.js';
 import { UserRole } from '../../users/entities/user-role.entity.js';
@@ -213,6 +214,58 @@ export class AuthService {
       const sessionToken = await this.sessions.create(
         user.id,
         userAgent,
+        'link',
+        manager,
+      );
+      return { user: toAuthUser(user), sessionToken };
+    });
+  }
+
+  // An unknown address, an account without a password and a wrong password give the same 401 after
+  // one password check each, and leave no denial: a typo says nothing about the system. Only the
+  // right password learns about a block. The check is slow on purpose, so it runs before the
+  // transaction, and the state it relied on is checked again under the row lock.
+  async signIn(
+    email: string,
+    password: string,
+    userAgent: string | null,
+  ): Promise<SignIn> {
+    const address = normalizeEmail(email);
+    const found = await this.dataSource.getRepository(User).findOne({
+      select: { id: true, passwordHash: true },
+      where: { email: address },
+    });
+    const checkedHash = found?.passwordHash ?? null;
+    const matches = await verifyPassword(checkedHash, password);
+    if (found === null || checkedHash === null || !matches) {
+      throw new UnauthorizedException();
+    }
+
+    return this.dataSource.transaction(async (manager) => {
+      const users = manager.getRepository(User);
+      const locked = await users.findOne({
+        select: { id: true, isActive: true, passwordHash: true },
+        where: { id: found.id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      // Deleted, or the password changed, since the check.
+      if (locked === null || locked.passwordHash !== checkedHash) {
+        throw new UnauthorizedException();
+      }
+      if (!locked.isActive) {
+        throw withDenial(new AccountBlockedException(this.supportEmail), {
+          code: SIGNIN_ACCOUNT_BLOCKED_DENIAL,
+          ids: { account: locked.id },
+        });
+      }
+      const user = await users.findOneOrFail({
+        where: { id: locked.id },
+        relations: { userRoles: { role: true } },
+      });
+      const sessionToken = await this.sessions.create(
+        user.id,
+        userAgent,
+        'password',
         manager,
       );
       return { user: toAuthUser(user), sessionToken };

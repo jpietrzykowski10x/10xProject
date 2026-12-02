@@ -82,6 +82,7 @@ const EXPECTED_ROUTES: ExpectedRoute[] = [
   { method: 'POST', path: '/auth/register', access: 'public' },
   { method: 'POST', path: '/auth/request-link', access: 'public' },
   { method: 'POST', path: '/auth/verify', access: 'public' },
+  { method: 'POST', path: '/auth/sign-in', access: 'public' },
   { method: 'GET', path: '/auth/session', access: 'public' },
   { method: 'GET', path: '/auth/me', access: 'session' },
   { method: 'POST', path: '/auth/logout', access: 'public' },

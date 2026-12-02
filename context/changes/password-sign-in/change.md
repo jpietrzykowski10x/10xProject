@@ -1,7 +1,7 @@
 ---
 change_id: password-sign-in
 title: Logowanie e-mailem i hasłem obok magic linku (S-22)
-status: impl_reviewed
+status: implementing
 created: 2026-12-02
 updated: 2026-12-02
 archived_at: null

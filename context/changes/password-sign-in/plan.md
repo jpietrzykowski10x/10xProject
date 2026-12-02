@@ -457,11 +457,11 @@ Nowe kolumny są nullable albo mają wartość domyślną, więc obecne konta i 
 
 #### Automated
 
-- [ ] 2.1 e2e: dobre hasło daje sesję ze sposobem `password`, a magic link na tym samym koncie dalej działa
-- [ ] 2.2 e2e: nieznany adres, złe hasło i konto bez hasła dają identyczne 401, a za każdym razem wykonuje się jedno sprawdzenie argon2
-- [ ] 2.3 e2e: zablokowane konto daje 401 przy złym i 403 przy dobrym haśle
-- [ ] 2.4 e2e: hasło nie pojawia się w żadnej linii logu, także przy 500 i błędzie walidacji; złe hasło nie zostawia linii `Denials`
-- [ ] 2.5 `npm test`, `npm run test:e2e` i `npm run lint` przechodzą po fazie 2
+- [x] 2.1 e2e: dobre hasło daje sesję ze sposobem `password`, a magic link na tym samym koncie dalej działa
+- [x] 2.2 e2e: nieznany adres, złe hasło i konto bez hasła dają identyczne 401, a za każdym razem wykonuje się jedno sprawdzenie argon2
+- [x] 2.3 e2e: zablokowane konto daje 401 przy złym i 403 przy dobrym haśle
+- [x] 2.4 e2e: hasło nie pojawia się w żadnej linii logu, także przy 500 i błędzie walidacji; złe hasło nie zostawia linii `Denials`
+- [x] 2.5 `npm test`, `npm run test:e2e` i `npm run lint` przechodzą po fazie 2
 
 ### Phase 3: API rejestracji z hasłem
 

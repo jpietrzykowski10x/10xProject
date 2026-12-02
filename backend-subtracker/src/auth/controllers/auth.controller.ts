@@ -15,6 +15,7 @@ import { Public } from '../../shared/decorators/public.decorator.js';
 import { DenialLog } from '../../shared/logging/denial-log.js';
 import type { AuthUser } from '../../shared/types/auth-user.js';
 import { DeleteAccountDto } from '../dtos/delete-account.dto.js';
+import { PasswordSignInDto } from '../dtos/password-sign-in.dto.js';
 import { RegisterDto } from '../dtos/register.dto.js';
 import { RequestLinkDto } from '../dtos/request-link.dto.js';
 import { VerifyDto } from '../dtos/verify.dto.js';
@@ -61,6 +62,25 @@ export class AuthController {
   ): Promise<AuthUser> {
     const { user, sessionToken } = await this.auth.verify(
       dto.token,
+      request.headers['user-agent'] ?? null,
+    );
+    this.sessions.setCookie(response, sessionToken);
+    return user;
+  }
+
+  // Any wrong pair gets the same 401, whether or not the address has an account. Only the right
+  // password of a blocked account gets the 403 with the contact address.
+  @Public()
+  @Post('sign-in')
+  @HttpCode(HttpStatus.OK)
+  async signIn(
+    @Body() dto: PasswordSignInDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<AuthUser> {
+    const { user, sessionToken } = await this.auth.signIn(
+      dto.email,
+      dto.password,
       request.headers['user-agent'] ?? null,
     );
     this.sessions.setCookie(response, sessionToken);
