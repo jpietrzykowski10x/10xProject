@@ -18,7 +18,7 @@ export class BannedPasswordInputError extends Error {}
 function keyOf(plain: string): string {
   if (!isNewPasswordLength(plain)) {
     throw new BannedPasswordInputError(
-      `A banned password must have ${PASSWORD_MIN_LENGTH}-${PASSWORD_MAX_LENGTH} characters: any other length cannot be set as a password anyway`,
+      `A banned password must have ${PASSWORD_MIN_LENGTH}-${PASSWORD_MAX_LENGTH} characters: anything else cannot be set as a password anyway`,
     );
   }
   return toPasswordKey(plain);

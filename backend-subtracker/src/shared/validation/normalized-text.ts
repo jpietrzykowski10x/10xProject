@@ -8,14 +8,17 @@ export function normalizeText(value: string): string {
   return value.normalize('NFC');
 }
 
-// True for a string of min–max code points, so a character outside the BMP (e.g. an emoji) counts
+// PostgreSQL refuses U+0000 in any text, so a value with it would end as a 500 in the first query.
+const NUL = '\u0000';
+
+// True for a string without U+0000 of min–max code points, so a character outside the BMP (e.g. an emoji) counts
 // as one. Expects an already normalized value.
 export function hasCodePointLength(
   value: unknown,
   min: number,
   max: number,
 ): value is string {
-  if (typeof value !== 'string') {
+  if (typeof value !== 'string' || value.includes(NUL)) {
     return false;
   }
   const length = Array.from(value).length;

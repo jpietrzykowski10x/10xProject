@@ -67,3 +67,10 @@ describe('NormalizedText', () => {
     ]);
   });
 });
+
+describe('U+0000', () => {
+  it('is refused whatever the length, because PostgreSQL cannot store it', () => {
+    expect(hasCodePointLength('abc\u0000', 1, 10)).toBe(false);
+    expect(hasCodePointLength('abcd', 1, 10)).toBe(true);
+  });
+});

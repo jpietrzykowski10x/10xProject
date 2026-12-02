@@ -442,16 +442,16 @@ Nowe kolumny są nullable albo mają wartość domyślną, więc obecne konta i 
 
 #### Automated
 
-- [x] 1.1 `npm run lint` i `npm run build` w backendzie przechodzą
-- [x] 1.2 Testy jednostkowe (`npm test`): hasła po 50 znaków różne tylko ostatnim znakiem są rozróżniane; `null` daje `false`; granice 11/12/50/51; klucz listy nie zależy od wielkości liter
-- [x] 1.3 Migracje wchodzą na `subtracker-db`, a ponowne `migration:generate` zgłasza brak zmian
-- [x] 1.4 Testy e2e backendu przechodzą (`npm run test:e2e`)
-- [x] 1.7 Test zgodności: lista startowa w kodzie jest taka sama jak w migracji `SeedBannedPasswords`
+- [x] 1.1 `npm run lint` i `npm run build` w backendzie przechodzą — 26191c3
+- [x] 1.2 Testy jednostkowe (`npm test`): hasła po 50 znaków różne tylko ostatnim znakiem są rozróżniane; `null` daje `false`; granice 11/12/50/51; klucz listy nie zależy od wielkości liter — 26191c3
+- [x] 1.3 Migracje wchodzą na `subtracker-db`, a ponowne `migration:generate` zgłasza brak zmian — 26191c3
+- [x] 1.4 Testy e2e backendu przechodzą (`npm run test:e2e`) — 26191c3
+- [x] 1.7 Test zgodności: lista startowa w kodzie jest taka sama jak w migracji `SeedBannedPasswords` — 26191c3
 
 #### Manual
 
-- [x] 1.5 `argon2` instaluje się i haszuje na MyDevil pod `node24` (próba w katalogu tymczasowym)
-- [x] 1.6 Lokalna komenda `banned-password:add` dodaje pozycję, a drugie wywołanie nie zgłasza błędu
+- [x] 1.5 `argon2` instaluje się i haszuje na MyDevil pod `node24` (próba w katalogu tymczasowym) — 26191c3
+- [x] 1.6 Lokalna komenda `banned-password:add` dodaje pozycję, a drugie wywołanie nie zgłasza błędu — 26191c3
 
 ### Phase 2: API logowania hasłem
 
