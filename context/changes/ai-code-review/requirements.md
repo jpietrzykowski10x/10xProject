@@ -79,3 +79,16 @@ Werdykt był poprawny u wszystkich modeli we wszystkich trzech diffach; `glm-5.3
 właściciela): wszystkie testy, najtańszy i najszybszy; zapasowy `deepseek/deepseek-v4.1-flash`. Różnica między nimi
 mieści się w rozrzucie jednego przebiegu, przewaga nad `glm-5.3` jest wyraźna. Zmiana modelu w CI bez kodu: zmienna
 repozytorium `AI_REVIEW_MODEL`.
+
+Przebieg kontrolny po akceptacji kryteriów (2026-12-02, dłuższe `PROJECT_RULES`): 9/9, werdykty bez zmian.
+
+| Model | Testy | Koszt 3 diffów | Średni czas |
+| --- | --- | --- | --- |
+| `openai/gpt-5.6-luna` | 3/3 | $0.0025 | 5,8 s |
+| `deepseek/deepseek-v4.1-flash` | 3/3 | $0.0044 | 5,8 s |
+| `z-ai/glm-5.3` | 3/3 | $0.0286 | 39,7 s |
+
+`glm-5.3` tym razem nazwał wszystkie trzy wady `budgetAlert` (2/3 → 3/3). Nowe reguły nie dotyczą usuniętych testów,
+więc to rozrzut między przebiegami, nie skutek zmiany. Przy równych wynikach rozstrzygają koszt i czas: wybór
+`openai/gpt-5.6-luna` zostaje. Ocena „testy względem ryzyka” spada do 1–2 dla regresji `budgetAlert`, a czysta zmiana
+etykiety dostaje 9–10.
