@@ -51,6 +51,8 @@ interface AppRoute {
 //   An `admin` route with a parameter names the rank matrix test instead.
 const EXPECTED_ROUTES: ExpectedRoute[] = [
   { method: 'GET', path: '/', access: 'public' },
+  { method: 'GET', path: '/account/password', access: 'session' },
+  { method: 'PUT', path: '/account/password', access: 'session' },
   { method: 'GET', path: '/account/settings', access: 'session' },
   { method: 'PUT', path: '/account/settings', access: 'session' },
   { method: 'GET', path: '/admin/users', access: 'admin' },

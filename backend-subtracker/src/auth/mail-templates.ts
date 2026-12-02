@@ -128,6 +128,16 @@ export function sessionsResetMail({
   );
 }
 
+export function passwordChangedMail({
+  signInLink,
+}: SignInAgainMailInput): MailContent {
+  return signInAgainMail(
+    'Hasło do SubTrackera zostało zmienione',
+    'Hasło do Twojego konta w SubTrackerze zostało ustawione lub zmienione, a inne urządzenia zostały wylogowane. Jeśli to nie Ty, zaloguj się linkiem z maila i od razu ustaw nowe hasło w zakładce Konto.',
+    signInLink,
+  );
+}
+
 function signInAgainMail(
   subject: string,
   message: string,

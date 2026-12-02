@@ -467,26 +467,26 @@ Nowe kolumny są nullable albo mają wartość domyślną, więc obecne konta i 
 
 #### Automated
 
-- [x] 3.1 e2e: po rejestracji z hasłem logowanie hasłem przed użyciem linku daje 401, a po nim działa
-- [x] 3.2 e2e: nowsza rejestracja albo prośba o link unieważnia starsze oczekujące hasło
-- [x] 3.3 e2e: rejestracja z hasłem na potwierdzone konto nie zmienia hasła, zgód ani linków i wysyła najwyżej jeden mail na godzinę, także przy równoczesnych żądaniach
-- [x] 3.4 e2e: rejestracja z hasłem na zajęty adres daje tę samą odpowiedź co rejestracja magic linkiem na zajęty adres
-- [x] 3.5 e2e: po rejestracji z hasłem zwykły link potwierdza konto bez hasła
-- [x] 3.6 e2e: odpowiedź dla nowego i istniejącego adresu jest identyczna, a zakazane hasło daje to samo 400 dla obu
-- [x] 3.7 Szablony maili nie zawierają hasła (`npm test`)
-- [x] 3.8 `npm run test:e2e` i `npm run lint` przechodzą po fazie 3
-- [x] 3.9 e2e: mail o blokadzie i `ACCOUNT_EXISTS` nie zatrzymują się nawzajem
+- [x] 3.1 e2e: po rejestracji z hasłem logowanie hasłem przed użyciem linku daje 401, a po nim działa — c330b74
+- [x] 3.2 e2e: nowsza rejestracja albo prośba o link unieważnia starsze oczekujące hasło — c330b74
+- [x] 3.3 e2e: rejestracja z hasłem na potwierdzone konto nie zmienia hasła, zgód ani linków i wysyła najwyżej jeden mail na godzinę, także przy równoczesnych żądaniach — c330b74
+- [x] 3.4 e2e: rejestracja z hasłem na zajęty adres daje tę samą odpowiedź co rejestracja magic linkiem na zajęty adres — c330b74
+- [x] 3.5 e2e: po rejestracji z hasłem zwykły link potwierdza konto bez hasła — c330b74
+- [x] 3.6 e2e: odpowiedź dla nowego i istniejącego adresu jest identyczna, a zakazane hasło daje to samo 400 dla obu — c330b74
+- [x] 3.7 Szablony maili nie zawierają hasła (`npm test`) — c330b74
+- [x] 3.8 `npm run test:e2e` i `npm run lint` przechodzą po fazie 3 — c330b74
+- [x] 3.9 e2e: mail o blokadzie i `ACCOUNT_EXISTS` nie zatrzymują się nawzajem — c330b74
 
 ### Phase 4: API konta: ustawienie i zmiana hasła
 
 #### Automated
 
-- [ ] 4.1 e2e: konto bez hasła ustawia je bez obecnego; konto z hasłem bez niego dostaje `current_password_required`, a ze złym `current_password_wrong`
-- [ ] 4.2 e2e: sesja z linku młodsza niż 15 minut zmienia hasło bez obecnego, a starsza sesja z linku i sesja z hasła go wymagają
-- [ ] 4.3 e2e: bieżąca sesja działa, inne sesje i niezużyte linki nie; stare hasło daje 401, nowe działa
-- [ ] 4.4 e2e: po zmianie wychodzi jeden mail `PASSWORD_CHANGED`, a po odmowie żaden
-- [ ] 4.5 e2e: dwie równoczesne zmiany nie zostawiają mieszanego stanu, a usunięcie konta usuwa hash
-- [ ] 4.6 `npm run test:e2e`, `npm test` i `npm run lint` przechodzą po fazie 4
+- [x] 4.1 e2e: konto bez hasła ustawia je bez obecnego; konto z hasłem bez niego dostaje `current_password_required`, a ze złym `current_password_wrong`
+- [x] 4.2 e2e: sesja z linku młodsza niż 15 minut zmienia hasło bez obecnego, a starsza sesja z linku i sesja z hasła go wymagają
+- [x] 4.3 e2e: bieżąca sesja działa, inne sesje i niezużyte linki nie; stare hasło daje 401, nowe działa
+- [x] 4.4 e2e: po zmianie wychodzi jeden mail `PASSWORD_CHANGED`, a po odmowie żaden
+- [x] 4.5 e2e: dwie równoczesne zmiany nie zostawiają mieszanego stanu, a usunięcie konta usuwa hash
+- [x] 4.6 `npm run test:e2e`, `npm test` i `npm run lint` przechodzą po fazie 4
 
 ### Phase 5: Ekrany logowania, rejestracji i aktywacji
 
