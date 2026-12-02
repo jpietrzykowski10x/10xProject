@@ -1,5 +1,7 @@
 // The API contract of backend-subtracker/src/subscriptions (subscription.types.ts, dtos/).
-// Codes stay in English; Polish names live in subscription-labels.ts.
+// Codes stay in English; Polish names live in subscription-labels.ts. The unions and constants are
+// pinned to the backend by backend-subtracker/test/contract/contract-values.contract.spec.ts
+// (interfaces are not): change both sides together.
 
 export type SubscriptionStatus = 'trial' | 'active' | 'cancelled_pending' | 'cancelled';
 

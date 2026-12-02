@@ -174,6 +174,8 @@ export function subscriptionCountLabel(count: number): string {
 }
 
 // S-07: the state of a category's duplicate warning in words; the alert summary mail says the same.
+// Pinned to the backend copy (alert-summary.ts) by backend-subtracker/test/contract/
+// alert-labels.contract.spec.ts: change both sides together, or that spec fails.
 export const DUPLICATE_WARNING_LABELS: Record<Exclude<DuplicateWarning, 'none'>, string> = {
   reached: 'Osiągnięto próg',
   exceeded: 'Przekroczono próg',
@@ -214,7 +216,9 @@ export function duplicateWarningsSummary(categories: readonly CategoryCostTotal[
   return parts.length > 0 ? parts.join(', ') : null;
 }
 
-// S-08: the state of a monthly limit in words, so colour is never the only information.
+// S-08: the state of a monthly limit in words, so colour is never the only information. Pinned to
+// the backend copy (alert-summary.ts) by backend-subtracker/test/contract/
+// alert-labels.contract.spec.ts: change both sides together, or that spec fails.
 export const BUDGET_ALERT_LABELS: Record<Exclude<BudgetAlert, 'none'>, string> = {
   near: 'Zbliżasz się do limitu',
   // S-20: above the account's alarm threshold, yet not above the limit.

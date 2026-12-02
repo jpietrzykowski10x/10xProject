@@ -365,23 +365,23 @@ Nie dotyczy (bez zmian bazy i kontraktu HTTP). Każda faza to osobny commit; cof
 
 #### Automated
 
-- [x] 3.1 Testy backendu przechodzą: `cd backend-subtracker && npm test`
-- [x] 3.2 Testy frontu przechodzą (obie strefy czasowe, jak CI): `cd frontend-subtracker && npm run test:ci`
-- [x] 3.3 Lint backendu przechodzi: `cd backend-subtracker && npm run lint`
-- [x] 3.4 Celowe zepsucie: `Math.round` → `Math.floor` w BE `monthlyGrosze` czerwieni spec kontraktowy; to samo we froncie czerwieni spec FE; po cofnięciu zielono
+- [x] 3.1 Testy backendu przechodzą: `cd backend-subtracker && npm test` — e2393a0
+- [x] 3.2 Testy frontu przechodzą (obie strefy czasowe, jak CI): `cd frontend-subtracker && npm run test:ci` — e2393a0
+- [x] 3.3 Lint backendu przechodzi: `cd backend-subtracker && npm run lint` — e2393a0
+- [x] 3.4 Celowe zepsucie: `Math.round` → `Math.floor` w BE `monthlyGrosze` czerwieni spec kontraktowy; to samo we froncie czerwieni spec FE; po cofnięciu zielono — e2393a0
 
 #### Manual
 
-- [x] 3.5 Każdy wektor ma komentarz z ręcznym wyliczeniem, zgodnym z test-plan §2
+- [x] 3.5 Każdy wektor ma komentarz z ręcznym wyliczeniem, zgodnym z test-plan §2 — e2393a0
 
 ### Phase 4: Domknięcie dokumentacji i pełne zestawy
 
 #### Automated
 
-- [ ] 4.1 Pełne testy backendu: `cd backend-subtracker && npm test` i `npm run lint`
-- [ ] 4.2 Pełne testy frontu: `cd frontend-subtracker && npm run test:ci`
-- [ ] 4.3 `grep -rn "kept in step by hand" backend-subtracker/src frontend-subtracker/src` zwraca 0 trafień
+- [x] 4.1 Pełne testy backendu: `cd backend-subtracker && npm test` i `npm run lint`
+- [x] 4.2 Pełne testy frontu: `cd frontend-subtracker && npm run test:ci`
+- [x] 4.3 `grep -rn "kept in step by hand" backend-subtracker/src frontend-subtracker/src` zwraca 0 trafień
 
 #### Manual
 
-- [ ] 4.4 Wpis w `backend-patterns.md` i przepis w `test-plan.md` są zrozumiałe bez czytania tego planu
+- [x] 4.4 Wpis w `backend-patterns.md` i przepis w `test-plan.md` są zrozumiałe bez czytania tego planu

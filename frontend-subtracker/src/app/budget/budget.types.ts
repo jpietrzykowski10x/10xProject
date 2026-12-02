@@ -1,5 +1,7 @@
 // The API contract of GET and PUT /budget (backend-subtracker/src/subscriptions: subscription.types.ts,
 // dtos/update-budget.dto.ts, duplicate-warning.ts). S-08 extends the same types with the limits.
+// The constants are pinned to the backend by
+// backend-subtracker/test/contract/contract-values.contract.spec.ts (interfaces are not).
 import type { Category } from '../subscriptions/subscription.types';
 
 // The threshold of active subscriptions per category (S-07): a whole number from 0 to 99. The
