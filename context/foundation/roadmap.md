@@ -49,7 +49,7 @@ Osoby korzystające z wielu subskrypcji i wielu kart tracą kontrolę nad cyklic
 | S-19 | budget-forecast-before-add           | zobaczyć przed zapisem nowej subskrypcji, czy przekroczy limit całościowy albo kategorii, i o ile      | —             | FR-012   | done |
 | S-20 | configurable-budget-alert-thresholds | ustawić własne progi alertu budżetowego zamiast stałych 80% i 100%                                     | —             | FR-017   | done |
 | S-21 | periodic-alert-summary-email         | dostawać okresowy e-mail, gdy któryś alert (duplikaty w kategorii, budżet) jest aktywny                | S-20          | FR-015   | done |
-| S-22 | password-sign-in                     | ustawić hasło i logować się e-mailem i hasłem obok magic linku                                         | —             | FR-003   | ready    |
+| S-22 | password-sign-in                     | ustawić hasło i logować się e-mailem i hasłem obok magic linku                                         | —             | FR-003   | in-progress |
 | S-23 | password-lockout-and-self-unlock     | po kilku nieudanych próbach hasła konto się blokuje, a właściciel odblokowuje je linkiem z maila       | S-22          | FR-003   | proposed |
 
 ## Streams
@@ -129,7 +129,7 @@ Brak w M-3. Każda warstwa jest `present`; przechowywanie haseł wchodzi w pierw
 - **Unknowns:**
   - Minimalne wymagania hasła i czy zmiana hasła wylogowuje inne sesje? — Owner: user (przy `/10x-plan`). Block: no.
 - **Risk:** Pierwsze przechowywanie sekretu użytkownika: odpowiedź na zły e-mail i złe hasło musi być taka sama jak dla nieznanego adresu (bez ujawniania kont), a hasło nigdy nie trafia do logu, odmowy ani maila.
-- **Status:** ready
+- **Status:** in-progress
 
 ### S-23: Blokada po nieudanych próbach hasła i samoobsługowe odblokowanie
 
@@ -141,6 +141,7 @@ Brak w M-3. Każda warstwa jest `present`; przechowywanie haseł wchodzi w pierw
 - **Blockers:** —
 - **Unknowns:**
   - Liczba prób i okno czasowe przed blokadą oraz czy odblokowanie linkiem obejmuje też blokadę nałożoną przez administratora (raczej nie)? — Owner: user (przy `/10x-plan`). Block: no.
+- **Zakres z przeglądu S-22 (F4):** limit prób obejmuje też zgadywanie obecnego hasła w `PUT /account/password`, nie tylko `POST /auth/sign-in`.
 - **Risk:** Decyzja z 2026-11-21: blokada przez `is_active = false`, więc dotyka także magic linku i sesji; zgadujący może celowo blokować cudze konto, więc link odblokowujący i limit maili o blokadzie (najwyżej raz na godzinę) są częścią slice'u, nie dodatkiem.
 - **Status:** proposed
 
@@ -174,6 +175,7 @@ Brak w M-3. Każda warstwa jest `present`; przechowywanie haseł wchodzi w pierw
 - **Historia zmian cen w czasie** — Why parked: PRD §Non-Goals (backlog v2).
 - **Obsługa wielu walut** — Why parked: PRD §Non-Goals (MVP tylko PLN).
 - **Limit wysyłki linków logowania i pool SMTP, rate limiting API** — Why parked: przed publicznym startem; brak FR w PRD v2 (follow-up z S-01 i S-09).
+- **Nice-to-have na odległą przyszłość — ochrona API przed zalewem prób logowania hasłem** — Why parked: ryzyko spowolnienia API przy celowym ataku zaakceptowane przez właściciela 2026-12-02 (przegląd planu S-22, F1); wrócić, gdy aplikacja będzie miała realne użycie. Warunek: bez celowego odrzucania poprawnych prób. Opcje: kolejka sprawdzeń bez odrzucania (w razie potrzeby z podziałem na adresy), osobny proces do haseł.
 - **Widok audytu administratora w UI** — Why parked: pomysł z S-09 bez FR w PRD v2.
 
 ## Milestone History

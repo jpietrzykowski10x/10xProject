@@ -8,7 +8,10 @@ import {
   PrimaryGeneratedColumn,
   type Relation,
 } from 'typeorm';
-import { User } from '../../users/entities/user.entity.js';
+import {
+  PASSWORD_HASH_MAX_LENGTH,
+  User,
+} from '../../users/entities/user.entity.js';
 
 // Single-use. Holds only the sha256 of the token, which lives in the mail.
 @Entity('magic_link_token')
@@ -37,4 +40,15 @@ export class MagicLinkToken {
 
   @Column({ name: 'used_at', type: 'timestamptz', nullable: true })
   usedAt: Date | null;
+
+  // The hash of a password chosen at registration, waiting for this very link to be used. Loaded
+  // only by a query that asks for it (addSelect), so it is undefined everywhere else.
+  @Column({
+    name: 'pending_password_hash',
+    type: 'varchar',
+    length: PASSWORD_HASH_MAX_LENGTH,
+    nullable: true,
+    select: false,
+  })
+  pendingPasswordHash?: string | null;
 }

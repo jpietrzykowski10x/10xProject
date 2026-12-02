@@ -6,6 +6,7 @@ import { MailModule } from '../mail/mail.module.js';
 import { RolesGuard } from '../shared/guards/roles.guard.js';
 import { AuthCleanupScheduler } from './auth-cleanup.scheduler.js';
 import { AuthController } from './controllers/auth.controller.js';
+import { BannedPassword } from './entities/banned-password.entity.js';
 import { MagicLinkToken } from './entities/magic-link-token.entity.js';
 import { Session } from './entities/session.entity.js';
 import { SessionAuthGuard } from './guards/session-auth.guard.js';
@@ -13,11 +14,12 @@ import { AccountAccessService } from './services/account-access.service.js';
 import { AccountDeletionService } from './services/account-deletion.service.js';
 import { AuthCleanupService } from './services/auth-cleanup.service.js';
 import { AuthService } from './services/auth.service.js';
+import { BannedPasswordsSeeder } from './services/banned-passwords-seeder.js';
 import { SessionService } from './services/session.service.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Session, MagicLinkToken]),
+    TypeOrmModule.forFeature([Session, MagicLinkToken, BannedPassword]),
     MailModule,
     JobsModule,
   ],
@@ -29,6 +31,7 @@ import { SessionService } from './services/session.service.js';
     AccountDeletionService,
     AuthCleanupService,
     AuthCleanupScheduler,
+    BannedPasswordsSeeder,
     // Global guards run in this order: RolesGuard reads the request.user set by SessionAuthGuard.
     { provide: APP_GUARD, useClass: SessionAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },

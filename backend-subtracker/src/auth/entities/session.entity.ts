@@ -12,6 +12,8 @@ import { User } from '../../users/entities/user.entity.js';
 
 export const SESSION_USER_AGENT_MAX_LENGTH = 500;
 
+export type SignInMethod = 'link' | 'password';
+
 // One row per device. Holds only the sha256 of the token, which lives in the cookie.
 @Entity('session')
 export class Session {
@@ -49,4 +51,13 @@ export class Session {
     nullable: true,
   })
   userAgent: string | null;
+
+  // How the session was started.
+  @Column({
+    name: 'sign_in_method',
+    type: 'varchar',
+    length: 10,
+    default: 'link',
+  })
+  signInMethod: SignInMethod;
 }
