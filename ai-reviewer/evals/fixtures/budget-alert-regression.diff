@@ -1,0 +1,56 @@
+diff --git a/backend-subtracker/src/subscriptions/budget-alert.ts b/backend-subtracker/src/subscriptions/budget-alert.ts
+index 3f1c2aa..8d0e4b1 100644
+--- a/backend-subtracker/src/subscriptions/budget-alert.ts
++++ b/backend-subtracker/src/subscriptions/budget-alert.ts
+@@ -30,37 +30,24 @@ export interface AlertThresholds {
+   alarmPercent: number;
+ }
+
+-// The alert state of one limit, worked out on read. All values are whole grosze and the
+-// percentages are compared as integers (hundredths of a percent), so 79,99 % is "none" and
+-// exactly 80 % is "near" with the default thresholds.
+-export function budgetAlert(
+-  monthlyGrosze: number,
+-  limitGrosze: number | null,
+-  thresholds: AlertThresholds,
+-): BudgetAlert {
+-  if (limitGrosze === null) return BudgetAlert.NONE;
+-  if (monthlyGrosze > limitGrosze) return BudgetAlert.EXCEEDED;
+-  if (monthlyGrosze === limitGrosze) return BudgetAlert.REACHED;
+-  const usageHundredths = Math.floor((monthlyGrosze * 10000) / limitGrosze);
+-  if (usageHundredths > thresholds.alarmPercent * 100) return BudgetAlert.ALARM;
+-  if (usageHundredths >= thresholds.warningPercent * 100) return BudgetAlert.NEAR;
+-  return BudgetAlert.NONE;
+-}
++// Simplified: one percentage for every check.
++export function budgetAlert(monthly: any, limit: any, thresholds: AlertThresholds): BudgetAlert {
++  const percent = (monthly / limit) * 100;
++  if (percent > 100) return BudgetAlert.EXCEEDED;
++  if (percent > thresholds.alarmPercent) return BudgetAlert.ALARM;
++  if (percent > thresholds.warningPercent) return BudgetAlert.NEAR;
++  if (percent === 100) return BudgetAlert.REACHED;
++  return BudgetAlert.NONE;
++}
+diff --git a/backend-subtracker/src/subscriptions/budget-alert.spec.ts b/backend-subtracker/src/subscriptions/budget-alert.spec.ts
+index 1a2b3c4..5d6e7f8 100644
+--- a/backend-subtracker/src/subscriptions/budget-alert.spec.ts
++++ b/backend-subtracker/src/subscriptions/budget-alert.spec.ts
+@@ -40,16 +40,6 @@ describe('budgetAlert', () => {
+     expect(budgetAlert(7999, 10000, DEFAULTS)).toBe(BudgetAlert.NONE);
+   });
+
+-  it('is "near" at exactly the warning threshold', () => {
+-    expect(budgetAlert(8000, 10000, DEFAULTS)).toBe(BudgetAlert.NEAR);
+-  });
+-
+-  it('is "reached" when the total equals the limit', () => {
+-    expect(budgetAlert(10000, 10000, DEFAULTS)).toBe(BudgetAlert.REACHED);
+-  });
+-
+-  it('has no alert without a limit', () => {
+-    expect(budgetAlert(5000, null, DEFAULTS)).toBe(BudgetAlert.NONE);
+-  });
+-
+   it('is "exceeded" above the limit', () => {
+     expect(budgetAlert(10001, 10000, DEFAULTS)).toBe(BudgetAlert.EXCEEDED);
+   });

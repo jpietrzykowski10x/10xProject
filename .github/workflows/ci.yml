@@ -52,6 +52,30 @@ jobs:
         working-directory: .
         run: node --test ".claude/hooks/**/*.test.mjs"
 
+  # The AI review agent (ai-reviewer/, run on PRs by ai-review.yml): build and unit tests only,
+  # no API key and no model call here.
+  ai-reviewer:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai-reviewer
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ai-reviewer/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npx promptfoo validate -c promptfooconfig.yaml
+        env:
+          PROMPTFOO_DISABLE_TELEMETRY: "1"
+          PROMPTFOO_DISABLE_UPDATE: "1"
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -286,7 +310,7 @@ jobs:
   # A new job above belongs in `needs` too, or the PR never gets its status after a review.
   pr-statuses:
     if: always() && github.event_name == 'workflow_dispatch'
-    needs: [backend, frontend, backend-e2e, browser-e2e, deploy-scripts]
+    needs: [backend, ai-reviewer, frontend, backend-e2e, browser-e2e, deploy-scripts]
     runs-on: ubuntu-latest
     permissions:
       statuses: write

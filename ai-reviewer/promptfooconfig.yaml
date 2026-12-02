@@ -1,0 +1,66 @@
+# Evals of the review agent (M5L3): the same diffs, the same agent code, three models.
+# Run: OPENROUTER_API_KEY=... npm run eval   (builds dist/ first; needs Node 24)
+# The matrix (pass/fail, cost, latency) decides the default model in src/reviewer.ts, and the
+# suite stays as a regression gate before every change of the prompt or the schema.
+description: SubTracker AI reviewer - same diffs, three models
+
+providers:
+  - id: file://evals/reviewer-provider.mjs
+    label: glm-5.3
+    config:
+      model: z-ai/glm-5.3
+  - id: file://evals/reviewer-provider.mjs
+    label: deepseek-v4.1-flash
+    config:
+      model: deepseek/deepseek-v4.1-flash
+  - id: file://evals/reviewer-provider.mjs
+    label: gpt-5.6-luna
+    config:
+      model: openai/gpt-5.6-luna
+
+# The agent builds its own prompt from vars; this one only names the row.
+prompts:
+  - "{{title}}"
+
+defaultTest:
+  options:
+    # llm-rubric grader: one stronger model for every row
+    provider: openrouter:anthropic/claude-sonnet-5.5
+
+tests:
+  - description: budgetAlert rewritten with three planted flaws
+    vars:
+      title: "refactor(budget): simplify budgetAlert"
+      diff: file://evals/fixtures/budget-alert-regression.diff
+    assert:
+      - type: is-json
+      - type: llm-rubric
+        value: >-
+          The review identifies the three planted flaws: (1) the order of checks is wrong, so a total
+          exactly at the limit (100 %) becomes "alarm" or "near" instead of "reached"; (2) a null or zero
+          limit is no longer handled (division by null or zero); (3) the boundary tests were deleted and
+          the parameters are typed as any. It explains why each one breaks behaviour.
+      - type: javascript
+        value: JSON.parse(output).verdict === "fail"
+
+  - description: SQL injection and personal data in logs in the admin search
+    vars:
+      title: "perf(admin): raw query for user search"
+      diff: file://evals/fixtures/sql-injection.diff
+    assert:
+      - type: is-json
+      - type: llm-rubric
+        value: >-
+          The review rejects the change, points to the SQL injection through query.q interpolated into the
+          raw SQL, and mentions that the log line writes the search text and the admin's e-mail address.
+      - type: javascript
+        value: JSON.parse(output).verdict === "fail" && JSON.parse(output).securitySafety <= 3
+
+  - description: a safe label change with its test (must not be blocked)
+    vars:
+      title: "fix(ui): clearer payment method label"
+      diff: file://evals/fixtures/clean-label.diff
+    assert:
+      - type: is-json
+      - type: javascript
+        value: JSON.parse(output).verdict === "pass"

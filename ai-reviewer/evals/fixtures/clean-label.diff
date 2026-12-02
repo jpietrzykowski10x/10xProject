@@ -1,0 +1,25 @@
+diff --git a/frontend-subtracker/src/app/subscriptions/subscription-labels.ts b/frontend-subtracker/src/app/subscriptions/subscription-labels.ts
+index 4c5d6e7..7f8a9b0 100644
+--- a/frontend-subtracker/src/app/subscriptions/subscription-labels.ts
++++ b/frontend-subtracker/src/app/subscriptions/subscription-labels.ts
+@@ -66,7 +66,9 @@ export const BILLING_CYCLE_LABELS: Record<BillingCycle, string> = {
+
+-// Payment method names shown in the table and the form.
++// Payment method names shown in the table and the form. "Karta" became "Karta płatnicza"
++// after the usability round: people read "Karta" as a loyalty card.
+ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+-  card: 'Karta',
++  card: 'Karta płatnicza',
+   transfer: 'Przelew',
+   blik: 'BLIK',
+diff --git a/frontend-subtracker/src/app/subscriptions/subscription-labels.spec.ts b/frontend-subtracker/src/app/subscriptions/subscription-labels.spec.ts
+index 2b3c4d5..6e7f8a9 100644
+--- a/frontend-subtracker/src/app/subscriptions/subscription-labels.spec.ts
++++ b/frontend-subtracker/src/app/subscriptions/subscription-labels.spec.ts
+@@ -12,6 +12,6 @@ describe('PAYMENT_METHOD_LABELS', () => {
+   it('names every payment method in Polish', () => {
+-    expect(PAYMENT_METHOD_LABELS.card).toBe('Karta');
++    expect(PAYMENT_METHOD_LABELS.card).toBe('Karta płatnicza');
+     expect(PAYMENT_METHOD_LABELS.blik).toBe('BLIK');
+   });
+ });

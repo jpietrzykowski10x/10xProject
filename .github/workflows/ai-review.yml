@@ -1,0 +1,86 @@
+# AI code review on pull requests into main (10xDevs M5L3, requirements in
+# context/changes/ai-code-review/requirements.md).
+# - one comment with the six scores and the summary, label ai-cr:passed / ai-cr:failed
+# - the job fails on a "fail" verdict (make it a required check to turn it into a merge gate)
+# - re-run on demand by adding the label ai-cr:review
+# - no secret LLM_PROVIDER_API_KEY or a diff with only context/ docs: the job says so and passes
+name: AI Code Review
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write # labels live on the issues API
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.action != 'labeled' || github.event.label.name == 'ai-cr:review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # full history, otherwise there is no base to diff against
+
+      - name: Compute diff
+        id: diff
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HAS_KEY: ${{ secrets.LLM_PROVIDER_API_KEY != '' }}
+        run: |
+          # Plans, research and archives under context/ are skipped: they cost tokens and
+          # carry no code to review (the agent filters lockfiles and dist/ itself).
+          git diff "origin/$BASE_REF...HEAD" -- . ':(exclude)context/**' > "$RUNNER_TEMP/pr.diff"
+          lines=$(wc -l < "$RUNNER_TEMP/pr.diff")
+          echo "Diff: $lines lines"
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "::notice::AI review skipped: secret LLM_PROVIDER_API_KEY is not set"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ "$lines" -eq 0 ]; then
+            echo "::notice::AI review skipped: only context/ docs changed"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - id: review
+        if: steps.diff.outputs.run == 'true'
+        uses: ./.github/actions/ai-reviewer
+        with:
+          api-key: ${{ secrets.LLM_PROVIDER_API_KEY }}
+          pr-title: ${{ github.event.pull_request.title }}
+          pr-body: ${{ github.event.pull_request.body }}
+          diff-file: ${{ runner.temp }}/pr.diff
+          model: ${{ vars.AI_REVIEW_MODEL }}
+
+      - name: Comment and label
+        if: always() && steps.review.outputs.verdict != ''
+        env:
+          VERDICT: ${{ steps.review.outputs.verdict }}
+          COMMENT_FILE: ${{ steps.review.outputs.comment-file }}
+        run: |
+          gh pr comment "$PR" --body-file "$COMMENT_FILE"
+          gh label create ai-cr:passed --color 0E8A16 --force
+          gh label create ai-cr:failed --color B60205 --force
+          if [ "$VERDICT" = pass ]; then add=ai-cr:passed; drop=ai-cr:failed; else add=ai-cr:failed; drop=ai-cr:passed; fi
+          gh pr edit "$PR" --add-label "$add" --remove-label "$drop"
+          gh pr edit "$PR" --remove-label ai-cr:review || true
+
+      - name: Gate on verdict
+        if: steps.diff.outputs.run == 'true'
+        env:
+          VERDICT: ${{ steps.review.outputs.verdict }}
+        run: |
+          echo "AI review verdict: ${VERDICT:-missing}"
+          test "$VERDICT" = pass
