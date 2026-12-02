@@ -343,22 +343,22 @@ jeden mail od razu dla kont z alertami — zamierzone nadrobienie miesiąca. Wyc
 
 #### Automated
 
-- [x] 2.1 Testy jednostkowe backendu przechodzą: `npm test`
-- [x] 2.2 Testy e2e backendu przechodzą: `npm run test:e2e`
-- [x] 2.3 Lint i build backendu bez błędów: `npm run lint` i `npm run build`
+- [x] 2.1 Testy jednostkowe backendu przechodzą: `npm test` — 267492f
+- [x] 2.2 Testy e2e backendu przechodzą: `npm run test:e2e` — 267492f
+- [x] 2.3 Lint i build backendu bez błędów: `npm run lint` i `npm run build` — 267492f
 
 #### Manual
 
-- [x] 2.4 Podgląd maila (tekst i HTML) dla konta z alertem limitu całościowego, alertem kategorii i ostrzeżeniem o duplikatach jest czytelny, a linki prowadzą do `/dashboard` i `/account`
+- [x] 2.4 Podgląd maila (tekst i HTML) dla konta z alertem limitu całościowego, alertem kategorii i ostrzeżeniem o duplikatach jest czytelny, a linki prowadzą do `/dashboard` i `/account` — 267492f
 
 ### Phase 3: Przełącznik na `/account`
 
 #### Automated
 
-- [ ] 3.1 Testy frontendu przechodzą w obu strefach czasowych: `npm run test:ci`
-- [ ] 3.2 Build frontendu bez błędów: `npm run build`
-- [ ] 3.3 Testy w przeglądarce przechodzą: `npm run build:e2e` i `npm run e2e`
+- [x] 3.1 Testy frontendu przechodzą w obu strefach czasowych: `npm run test:ci`
+- [x] 3.2 Build frontendu bez błędów: `npm run build`
+- [x] 3.3 Testy w przeglądarce przechodzą: `npm run build:e2e` i `npm run e2e`
 
 #### Manual
 
-- [ ] 3.4 Sekcja „Powiadomienia” na `/account` wygląda spójnie z resztą strony w trzech szerokościach, a przełącznik zapisuje się od razu
+- [x] 3.4 Sekcja „Powiadomienia” na `/account` wygląda spójnie z resztą strony w trzech szerokościach, a przełącznik zapisuje się od razu
