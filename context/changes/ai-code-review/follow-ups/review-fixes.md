@@ -18,6 +18,8 @@ report; this is the work list.
   the prepared diff is empty; one sticky comment; keep promptfoo out of the review install.
 - [ ] **F9** Replace `is-json` with a schema check (or drop it); `llm-rubric` for the clean-label fixture.
 - [ ] **F10** Pin actions by SHA, `defaults.run.shell: bash`, job name `ai-review`, type-check the specs.
+- [ ] **F11** (first CI run, PR #104, 2026-12-02) The comment shows the score table twice: once from `format.ts`, once
+  inside the model's `summary`. Tell the model in the prompt/schema that the summary carries no score table.
 
 ## Owner (F5)
 
