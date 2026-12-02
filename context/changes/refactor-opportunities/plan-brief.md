@@ -60,7 +60,7 @@ do `dist/` ani do bundla frontu.
 | Phase | What it delivers | Key risk |
 |---|---|---|
 | 1. Czytnik źródła i etykiety (K1) | helper AST z testem, mapa duplikatów we froncie, spec etykiet | helper cicho zwraca pusty wynik → spec porównuje nic z niczym (zabezpieczone wyjątkiem) |
-| 2. Wartości kontraktu (K2a) | spec sześciu unii/enumów i stałych | pary bez nazwanej stałej w BE (zostają z komentarzem) |
+| 2. Wartości kontraktu (K2a) | spec sześciu unii/enumów i stałych; stałe `BUDGET_ALERT_PERCENT_MIN`/`_FRACTION_DIGITS` w BE użyte przez DTO | podmiana `@IsAmount` w DTO progów zmienia odpowiedź 400 (pilnują spec DTO i e2e budżetu) |
 | 3. Wektory kwoty (K3) | wspólne wektory, spec FE i BE | wyrocznia przepisana z kodu zamiast policzona ręcznie |
 | 4. Domknięcie | komentarze i dokumenty, pełne zestawy | brak |
 

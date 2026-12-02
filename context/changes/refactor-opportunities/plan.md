@@ -52,6 +52,8 @@ jednej kopii w każdej parze czerwieni właściwy spec z czytelnym komunikatem.
 - Kształt interfejsów (nazwy pól `CostTotalsResponse` vs `CostTotals`) — decyzja właściciela: tylko wartości.
 - Para `CYCLE_LABELS` w `trial-reminder.ts:41-44` ('mies.'/'rok') vs `BILLING_CYCLE_SHORT` we froncie ('/ mies.'/'/ rok'):
   to różne formaty (front dokleja ukośnik do kwoty) — decyzja właściciela: poza strażnikiem.
+- Format zdania wokół etykiety (`: N z M` przy duplikatach, kwoty w nawiasie przy limitach): każda strona składa go
+  sama; strażnik pilnuje tylko słów etykiet, a format przypinają specy jednostkowe każdej strony.
 - Ujednolicenie `toGrosze` (FE zwraca `null`, BE rzuca — różnica celowa).
 - K4 (unieważnianie sum), K5 (dwie drogi zmiany statusu), K6 (komparator kolejności) — osobne zmiany.
 - `SUBSCRIPTION_PAGE_SIZE_MAX` (istnieje tylko w BE, front go nie używa) — poza porównaniem.
@@ -61,14 +63,16 @@ jednej kopii w każdej parze czerwieni właściwy spec z czytelnym komunikatem.
 Jeden czytnik źródła frontu (helper testowy w `backend-subtracker/test/support/`, z własnym specem — lekcja „kod ogólny
 w `shared/` z testem obok” w wersji dla kodu testowego), a na nim trzy specy zgodności, każdy w osobnej fazie i osobnym
 commicie. Każdy spec opisuje dzisiejszy stan, więc wchodzi włączony (decyzja właściciela: „od razu zielone + celowe
-zepsucie”); dowodem skuteczności jest celowe zepsucie jednej kopii w każdej fazie, odwrócone przed commitem. Jedyna zmiana
-kodu produkcyjnego: eksport dwóch map w `alert-summary.ts` i wyciągnięcie tekstów duplikatów we froncie do mapy (bez
-zmiany zachowania, pod istniejącymi specami).
+zepsucie”); dowodem skuteczności jest celowe zepsucie jednej kopii w każdej fazie, odwrócone przed commitem. Zmiany kodu
+produkcyjnego (wszystkie bez zmiany zachowania, pod istniejącymi specami): eksport dwóch map w `alert-summary.ts`,
+wyciągnięcie tekstów duplikatów we froncie do mapy oraz dwie nazwane stałe progów procentowych w BE (faza 2).
 
 ## Critical Implementation Details
 
-- **Ścieżki między aplikacjami**: helper rozwiązuje pliki frontu względem własnej lokalizacji
-  (`../../../frontend-subtracker/src/app/...` z `backend-subtracker/test/support/`), jak `accounts.ts:20`. Każdy job CI
+- **Ścieżki między aplikacjami**: helper rozwiązuje pliki frontu względem własnej lokalizacji:
+  `resolve(import.meta.dirname, '../../../frontend-subtracker/src/app', relativePath)` (backend to ESM: idiom z
+  `test/routes.e2e-spec.ts:143`, nie `__dirname` z CJS-owego `accounts.ts`, który jest tylko wzorcem „czytaj źródło +
+  wyjątek z nazwą”). Każdy job CI
   robi pełny checkout repo, więc plik frontu istnieje w jobie `backend`; brak pliku albo nazwy w pliku = błąd z nazwą
   szukanego symbolu i ścieżką, nigdy cichy pusty wynik (inaczej spec przejdzie, porównując nic z niczym).
 
@@ -146,7 +150,7 @@ duplikatów maila równa `DUPLICATE_WARNING_LABELS` frontu (klucze i teksty).
 
 ### Overview
 
-Spec porównujący wartości unii/enumów i stałe kontraktu między aplikacjami.
+Spec porównujący wartości unii/enumów i stałe kontraktu między aplikacjami oraz dwie brakujące stałe progów w BE.
 
 ### Changes Required:
 
@@ -163,10 +167,25 @@ po jednej stronie bez drugiej ma padać w CI, a nie dopiero w przeglądarce.
 `SubscriptionSort`. Stałe porównywane wartością: `SUBSCRIPTION_PAGE_SIZE`, `SUBSCRIPTION_PAGE_MAX`,
 `SUBSCRIPTION_NAME_MAX_LENGTH`, `CATEGORY_NAME_MAX_LENGTH`, `AMOUNT_MAX` (FE `subscription.types.ts` vs BE
 `subscription.types.ts`), `DUPLICATE_THRESHOLD_MIN/MAX` (FE `budget/budget.types.ts` vs BE `duplicate-warning.ts`),
-`BUDGET_ALERT_PERCENT_MAX` (FE `budget.types.ts` vs BE `budget-alert.ts`). Pary, których druga strona nie istnieje
-(np. `BUDGET_ALERT_PERCENT_MIN`, `…_FRACTION_DIGITS` po stronie BE), implementujący odnajduje w BE (walidatory DTO);
-jeśli BE nie ma nazwanej stałej, para zostaje poza specem z jednozdaniowym komentarzem w specu — bez dodawania stałych do
-kodu produkcyjnego w tej fazie.
+`BUDGET_ALERT_PERCENT_MIN`, `BUDGET_ALERT_PERCENT_MAX`, `BUDGET_ALERT_PERCENT_FRACTION_DIGITS` (FE `budget.types.ts`
+vs BE `budget-alert.ts`, MIN i FRACTION_DIGITS z punktu 2 tej fazy). Poza specem, z jednozdaniowym komentarzem: progi
+domyślne `BUDGET_WARNING_PERCENT_DEFAULT`/`BUDGET_ALARM_PERCENT_DEFAULT` (front nie ma stałych, bo dostaje progi z
+`GET /budget`) i `DEFAULT_DUPLICATE_THRESHOLD` (z tego samego powodu).
+
+#### 2. Nazwane stałe progów procentowych w BE
+
+**Files**: `backend-subtracker/src/subscriptions/budget-alert.ts`, `backend-subtracker/src/subscriptions/dtos/update-budget.dto.ts`
+
+**Intent**: Dziś dolna granica 0 i dwa miejsca po przecinku progów alertu siedzą tylko w ogólnym `@IsAmount`
+(`shared/validation/amount.ts`), więc front ma stałe, a backend nie ma czego z nimi porównać. Stałe mają być użyte przez
+walidację, a nie tylko leżeć obok niej.
+
+**Contract**: `export const BUDGET_ALERT_PERCENT_MIN = 0` i `export const BUDGET_ALERT_PERCENT_FRACTION_DIGITS = 2` obok
+`BUDGET_ALERT_PERCENT_MAX` w `budget-alert.ts`. W `update-budget.dto.ts` pola `budgetWarningPercent` i
+`budgetAlarmPercent` zamiast `@IsAmount(BUDGET_ALERT_PERCENT_MAX)` dostają lokalny dekorator złożony z tych samych
+walidatorów (`IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: BUDGET_ALERT_PERCENT_FRACTION_DIGITS })`,
+`Min(BUDGET_ALERT_PERCENT_MIN)`, `Max(BUDGET_ALERT_PERCENT_MAX)`), więc odpowiedzi 400, ich komunikaty i wpisy `Denials`
+się nie zmieniają. `IsAmount` w `shared/` zostaje bez zmian (kwoty dalej go używają).
 
 ### Success Criteria:
 
@@ -175,6 +194,7 @@ kodu produkcyjnego w tej fazie.
 - Testy backendu przechodzą: `cd backend-subtracker && npm test`
 - Lint backendu przechodzi: `cd backend-subtracker && npm run lint`
 - Celowe zepsucie: dodanie wartości do unii `PaymentMethod` we froncie czerwieni spec; zmiana `AMOUNT_MAX` we froncie też; po cofnięciu zielono
+- Walidacja progów bez zmian: `cd backend-subtracker && npx vitest run src/subscriptions/dtos/update-budget.dto.spec.ts` i `npx vitest run --config ./vitest.config.e2e.ts test/subscriptions/budget.e2e-spec.ts`
 
 #### Manual Verification:
 
@@ -200,9 +220,13 @@ Jeden zestaw przypadków granicznych reguły kwoty miesięcznej, czytany przez s
 Plik bez importów, używany tylko przez specy (nie trafia do bundla, bo nie importuje go kod produkcyjny).
 
 **Contract**: `export const MONTHLY_AMOUNT_VECTORS = [{ amount: string, cycle: 'monthly' | 'yearly', monthly: string }, …]`
-w formacie API („1233.87”). Przypadki co najmniej: cykl miesięczny bez zmian; roczny z dzieleniem bez reszty; roczny z
-pół grosza w górę i w dół (np. `95.94` → `8.00`, `95.93` → `7.99`); `1233.87` → `102.82`; najmniejsza kwota (`0.01`
-rocznie → `0.00`); `AMOUNT_MAX` rocznie. Wartości oczekiwane policzone ręcznie i opisane komentarzem przy każdym wierszu.
+w formacie API („1233.87”). Przypadki co najmniej (8): cykl miesięczny bez zmian; roczny z dzieleniem bez reszty; roczny
+z resztą poniżej pół grosza, w dół (`95.93` → 9593 / 12 = 799,42 → `7.99`); roczny z dokładnie pół grosza nad nieparzystą
+liczbą groszy, w górę (`95.94` → 799,5 → `8.00`); roczny z dokładnie pół grosza nad parzystą liczbą groszy — też w górę
+(`96.06` → 800,5 → `8.01`), bo reguła test-plan §2 to „pół grosza w górę”, a zaokrąglenie „do parzystej” albo `toFixed`
+dałoby tu `8.00` (95.94 tego nie odróżnia: 800 jest parzyste); `1233.87` → `102.82`; najmniejsza kwota (`0.01` rocznie →
+`0.00`); `AMOUNT_MAX` rocznie (9999999 / 12 = 833333,25 → `8333.33`). Wartości oczekiwane policzone ręcznie i opisane
+komentarzem przy każdym wierszu.
 
 #### 2. Spec frontu na wektorach
 
@@ -215,7 +239,7 @@ rocznie → `0.00`); `AMOUNT_MAX` rocznie. Wartości oczekiwane policzone ręczn
 **File**: `backend-subtracker/test/contract/monthly-amount.contract.spec.ts`
 
 **Intent**: Wektory czytane przez `recordArray('MONTHLY_AMOUNT_VECTORS')` z helpera; `fromGrosze(monthlyGrosze(toGrosze(amount), cycle))`
-równe `monthly` dla każdego wektora. Spec sprawdza też, że wektorów jest co najmniej tyle, ile przypadków wymienionych
+równe `monthly` dla każdego wektora. Spec sprawdza też, że wektorów jest co najmniej 8, tyle, ile przypadków wymienionych
 wyżej (pusta tablica nie może dać zielonego).
 
 ### Success Criteria:
@@ -249,7 +273,8 @@ Komentarze i dokumenty mówią, że kopie są przypięte i przez który spec.
 `frontend-subtracker/src/app/subscriptions/subscription-labels.ts` (nad obiema mapami),
 `subscription.types.ts:1-2`, `budget/budget.types.ts:1-2`, `subscription-amounts.ts`
 
-**Intent**: „kept in step by hand” → „kopia przypięta przez `backend-subtracker/test/contract/<spec>`”; komentarz w
+**Intent**: „kept in step by hand” → komentarz po angielsku, jak cały kod, np. „pinned to the frontend copy by
+`backend-subtracker/test/contract/<spec>`” (po stronie frontu: „pinned to the backend copy by …”); komentarz w
 `alert-summary.spec.ts:248` bez zmiany sensu.
 
 #### 2. Dokumenty
@@ -330,10 +355,11 @@ Nie dotyczy (bez zmian bazy i kontraktu HTTP). Każda faza to osobny commit; cof
 - [ ] 2.1 Testy backendu przechodzą: `cd backend-subtracker && npm test`
 - [ ] 2.2 Lint backendu przechodzi: `cd backend-subtracker && npm run lint`
 - [ ] 2.3 Celowe zepsucie: dodanie wartości do unii `PaymentMethod` we froncie czerwieni spec; zmiana `AMOUNT_MAX` we froncie też; po cofnięciu zielono
+- [ ] 2.4 Walidacja progów bez zmian: `cd backend-subtracker && npx vitest run src/subscriptions/dtos/update-budget.dto.spec.ts` i `npx vitest run --config ./vitest.config.e2e.ts test/subscriptions/budget.e2e-spec.ts`
 
 #### Manual
 
-- [ ] 2.4 Lista par w specu zgadza się z listą w planie; każda pominięta para ma komentarz z powodem
+- [ ] 2.5 Lista par w specu zgadza się z listą w planie; każda pominięta para ma komentarz z powodem
 
 ### Phase 3: Wspólne wektory kwoty miesięcznej (K3)
 
