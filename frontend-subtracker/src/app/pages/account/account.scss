@@ -1,5 +1,6 @@
 // S-10: the account's address and a white panel with the deletion, like the /budget form. The page
-// has no long list, so it scrolls in the shell's content area like /budget.
+// has no long list, so it scrolls in the shell's content area like /budget. S-21 adds the
+// notifications panel above the deletion.
 .account {
   max-width: 960px;
 }
@@ -26,6 +27,10 @@
   background: var(--mat-sys-surface);
 }
 
+.account__section + .account__section {
+  margin-top: 16px;
+}
+
 .account__section-title {
   margin: 0 0 8px;
   font: var(--mat-sys-title-small);
@@ -35,6 +40,31 @@
 .account__text {
   margin: 0 0 16px;
   color: var(--st-ink-soft);
+}
+
+// The hint under the Material switch, in the soft ink of the page's texts.
+.account__hint {
+  margin: 8px 0 0;
+  color: var(--st-ink-soft);
+}
+
+// The messages of a save under the hint, inside the panel (without the bottom margin of .st-notice).
+.account__notice {
+  margin: 16px 0 0;
+}
+
+// The read error and its "Spróbuj ponownie" in one notice, like /budget.
+.account__load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+
+  p {
+    margin: 0;
+  }
 }
 
 @media (max-width: 839.98px) {

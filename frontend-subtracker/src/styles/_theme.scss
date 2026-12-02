@@ -138,6 +138,30 @@ html {
       shape: $shape,
     )
   );
+
+  // S-21: a switched-on slide toggle is "active", so green like the main action, not the navy
+  // primary; its label reads like the page's body text (16px), not Material's smaller label.
+  @include mat.slide-toggle-overrides(
+    (
+      selected-track-color: $green,
+      selected-hover-track-color: $green-dark,
+      selected-focus-track-color: $green-dark,
+      selected-pressed-track-color: $green-dark,
+      selected-handle-color: $white,
+      selected-hover-handle-color: $white,
+      selected-focus-handle-color: $white,
+      selected-pressed-handle-color: $white,
+      selected-icon-color: $green,
+      selected-hover-state-layer-color: $green,
+      selected-focus-state-layer-color: $green,
+      selected-pressed-state-layer-color: $green,
+      label-text-font: var(--mat-sys-body-large-font),
+      label-text-size: var(--mat-sys-body-large-size),
+      label-text-line-height: var(--mat-sys-body-large-line-height),
+      label-text-tracking: var(--mat-sys-body-large-tracking),
+      label-text-weight: var(--mat-sys-body-large-weight),
+    )
+  );
 }
 
 // App-specific colours outside Material's token set, from the same palette.

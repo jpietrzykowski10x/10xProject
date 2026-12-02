@@ -5,6 +5,45 @@
       Zalogowano jako <strong class="account__email">{{ user()?.email }}</strong>
     </p>
 
+    <section class="account__section" aria-labelledby="account-notifications-title">
+      <h2 id="account-notifications-title" class="account__section-title">Powiadomienia</h2>
+      @if (settingsState().kind === 'error') {
+        <div class="st-notice st-notice--error account__load-error" role="alert">
+          <p>Nie udało się wczytać ustawień powiadomień. Serwis jest chwilowo niedostępny.</p>
+          <button mat-stroked-button type="button" (click)="loadSettings()">
+            Spróbuj ponownie
+          </button>
+        </div>
+      } @else {
+        <!-- Off while the settings are read and while a change is saved; it keeps the focus then
+             (disabledInteractive). -->
+        <mat-slide-toggle
+          class="account__switch"
+          aria-describedby="account-notifications-hint"
+          disabledInteractive
+          [disabled]="switchOff()"
+          [checked]="alertSummaryEmails()"
+          (change)="changeAlertSummaryEmails($event)"
+        >
+          Powiadomienia mailowe
+        </mat-slide-toggle>
+      }
+      <p id="account-notifications-hint" class="account__hint">
+        Raz w miesiącu, na początku miesiąca, wyślemy podsumowanie Twoich alertów limitów i
+        duplikatów — tylko gdy jakieś są.
+      </p>
+
+      <!-- The live region is always there, so a message put into it is announced. -->
+      <div role="status">
+        @if (statusMessage(); as message) {
+          <p class="st-notice st-notice--success account__notice">{{ message }}</p>
+        }
+      </div>
+      @if (saveError(); as error) {
+        <p class="st-notice st-notice--error account__notice" role="alert">{{ error }}</p>
+      }
+    </section>
+
     <section class="account__section" aria-labelledby="account-delete-title">
       <h2 id="account-delete-title" class="account__section-title">Usuń konto</h2>
       <p class="account__text">

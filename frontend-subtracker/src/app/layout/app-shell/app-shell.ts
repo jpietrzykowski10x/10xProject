@@ -13,7 +13,7 @@ interface NavLink {
 }
 
 const NAV_LINKS: readonly NavLink[] = [
-  { path: '/dashboard', label: 'Dashboard' },
+  { path: '/dashboard', label: 'Podsumowanie' },
   { path: '/subscriptions', label: 'Subskrypcje' },
   { path: '/budget', label: 'Budżet' },
 ];

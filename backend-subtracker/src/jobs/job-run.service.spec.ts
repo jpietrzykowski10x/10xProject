@@ -750,6 +750,7 @@ describe('JobRunService', () => {
             'auth-cleanup',
             'trial-reminder',
             'watchdog-liveness',
+            'alert-summary',
           ],
           ['success', 'partial', 'failed'],
         ]);

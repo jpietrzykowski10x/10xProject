@@ -21,6 +21,7 @@ import { MAIL_TRANSPORT } from '../../src/mail/mail.transport.js';
 import type { MailMessage } from '../../src/mail/mail.types.js';
 import { MailService } from '../../src/mail/services/mail.service.js';
 import { RequestFailureMonitor } from '../../src/shared/alerts/request-failure-monitor.js';
+import { AlertSummaryScheduler } from '../../src/subscriptions/alert-summary.scheduler.js';
 import { CategorySetting } from '../../src/subscriptions/entities/category-setting.entity.js';
 import { Category } from '../../src/subscriptions/entities/category.entity.js';
 import { Subscription } from '../../src/subscriptions/entities/subscription.entity.js';
@@ -257,9 +258,11 @@ export function createE2eApp({
       // The production policy (CORS, CSRF, headers), so these tests cover what main.ts serves.
       applyHttpSecurity(app, env.CORS_ORIGINS);
       await app.init();
-      // The startup run of the trial reminders goes in the background; it must end before a
-      // test adds its rows, or it could mark a file's fresh trial as reminded.
+      // The startup runs of the trial reminders and of the alert summary go in the background;
+      // they must end before a test adds its rows, or they could mark a file's fresh trial as
+      // reminded or its account as handled for the month.
       await app.get(TrialReminderScheduler).idle();
+      await app.get(AlertSummaryScheduler).idle();
       // The alerts of startup runs go in the background too (JobRunService.track); a test that
       // counts operator mail must not see one arrive in the middle.
       await app.get(JobRunService).alertsSent();
