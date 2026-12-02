@@ -48,7 +48,7 @@ Osoby korzystające z wielu subskrypcji i wielu kart tracą kontrolę nad cyklic
 | ---- | ------------------------------------ | ------------------------------------------------------------------------------------------------------ | ------------- | -------- | -------- |
 | S-19 | budget-forecast-before-add           | zobaczyć przed zapisem nowej subskrypcji, czy przekroczy limit całościowy albo kategorii, i o ile      | —             | FR-012   | done |
 | S-20 | configurable-budget-alert-thresholds | ustawić własne progi alertu budżetowego zamiast stałych 80% i 100%                                     | —             | FR-017   | done |
-| S-21 | periodic-alert-summary-email         | dostawać okresowy e-mail, gdy któryś alert (duplikaty w kategorii, budżet) jest aktywny                | S-20          | FR-015   | in-progress |
+| S-21 | periodic-alert-summary-email         | dostawać okresowy e-mail, gdy któryś alert (duplikaty w kategorii, budżet) jest aktywny                | S-20          | FR-015   | done |
 | S-22 | password-sign-in                     | ustawić hasło i logować się e-mailem i hasłem obok magic linku                                         | —             | FR-003   | ready    |
 | S-23 | password-lockout-and-self-unlock     | po kilku nieudanych próbach hasła konto się blokuje, a właściciel odblokowuje je linkiem z maila       | S-22          | FR-003   | proposed |
 
@@ -116,7 +116,7 @@ Brak w M-3. Każda warstwa jest `present`; przechowywanie haseł wchodzi w pierw
 - **Unknowns:**
   - Częstotliwość (tygodniowo czy miesięcznie) i sposób rezygnacji (ustawienie na koncie czy link w mailu)? — Owner: user (przy `/10x-plan`). Block: no.
 - **Risk:** Po S-20, bo „aktywny alert” budżetu liczy się z progów użytkownika; nowy job cykliczny musi nadrabiać pominięte przebiegi i mieć trwały znacznik wysyłki (`lessons.md`), a każde powtarzanie liczyć najgorszy przypadek maili na dobę.
-- **Status:** in-progress
+- **Status:** done
 
 ### S-22: Logowanie e-mailem i hasłem
 
@@ -206,3 +206,4 @@ Brak w M-3. Każda warstwa jest `present`; przechowywanie haseł wchodzi w pierw
 - **S-18: użytkownik sortuje listę subskrypcji (np. po nazwie, kwocie, dacie rozliczenia) i filtruje ją (np. po kategorii, statusie).** — Archived 2026-11-25 → `context/archive/2026-11-25-subscription-list-sort-filter/`. Lesson: —.
 - **S-19: użytkownik wypełniający formularz nowej subskrypcji widzi, zanim ją zapisze, czy po jej dodaniu przekroczy miesięczny limit całościowy albo limit jej kategorii, i o ile złotych („jeśli dodasz tę subskrypcję, przekroczysz budżet o X zł”).** — Archived 2026-12-01 → `context/archive/2026-12-01-budget-forecast-before-add/`. Lesson: —.
 - **S-20: użytkownik ustawia własne progi alertu budżetowego (ostrzeżenie i przekroczenie) zamiast stałych 80% i 100%; dashboard i strona budżetu pokazują alerty według jego progów, a bez ustawienia zostają 80% i 100%.** — Archived 2026-12-01 → `context/archive/2026-12-01-configurable-budget-alert-thresholds/`. Lesson: —.
+- **S-21: użytkownik, u którego jest aktywny alert (próg duplikatów w kategorii albo próg budżetu), dostaje okresowy e-mail z ich podsumowaniem i linkiem do aplikacji; bez aktywnych alertów mail nie wychodzi, a użytkownik może z niego zrezygnować.** — Archived 2026-12-02 → `context/archive/2026-12-01-periodic-alert-summary-email/`. Lesson: —.
