@@ -6,7 +6,9 @@ import { prepareDiff } from './diff.js';
 import { buildUserPrompt } from './prompts.js';
 import { REVIEW_SCHEMA, SYSTEM_PROMPT, type Review } from './review-schema.js';
 
-export const DEFAULT_MODEL = 'z-ai/glm-5.3';
+// Chosen from the promptfoo matrix of 2026-12-02 (context/changes/ai-code-review/requirements.md, 'Wybór modelu'):
+// 3/3 tests, the cheapest and the fastest of the three models.
+export const DEFAULT_MODEL = 'openai/gpt-5.6-luna';
 
 export interface ReviewerOptions {
   apiKey: string;

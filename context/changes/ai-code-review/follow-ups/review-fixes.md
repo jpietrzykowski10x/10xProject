@@ -22,5 +22,5 @@ report; this is the work list.
 ## Owner (F5)
 
 - [ ] Read and accept (or edit) the six criteria in `requirements.md` and `PROJECT_RULES`; remove the "szkic" note.
-- [ ] `npm run eval` locally; choose the default model from the matrix; record it in `requirements.md` and the README.
+- [x] `npm run eval` locally; choose the default model from the matrix; record it in `requirements.md` and the README. (2026-12-02: `openai/gpt-5.6-luna`)
 - [ ] Screenshots for 10xChampion: pipeline view with the job, job logs, the LLM comment on a PR.

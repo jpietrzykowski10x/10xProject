@@ -58,4 +58,16 @@ promptfoo (`ai-reviewer/promptfooconfig.yaml`): trzy diffy z naszego stacku — 
 wbudowanymi błędami, SQL injection w wyszukiwarce admina, bezpieczna zmiana etykiety (ma przejść) — na trzech modelach
 (`z-ai/glm-5.3`, `deepseek/deepseek-v4.1-flash`, `openai/gpt-5.6-luna`), oceniane `is-json`, `llm-rubric`
 (`anthropic/claude-sonnet-5.5`) i asercją na werdykt. Domyślny model w CI wybieramy po macierzy pass/fail, koszt, czas.
-Wynik: **do uzupełnienia po pierwszym `npm run eval`** (wymaga klucza OpenRouter).
+Wynik (2026-12-02, jeden przebieg na komórkę, 9 recenzji, sędzia `anthropic/claude-sonnet-5.5`):
+
+| Model | Testy | Koszt 3 diffów | Średni czas |
+| --- | --- | --- | --- |
+| `openai/gpt-5.6-luna` | 3/3 | $0.0022 | 4,5 s |
+| `deepseek/deepseek-v4.1-flash` | 3/3 | $0.0026 | 6,1 s |
+| `z-ai/glm-5.3` | 2/3 | $0.0332 | 18,5 s |
+
+Werdykt był poprawny u wszystkich modeli we wszystkich trzech diffach; `glm-5.3` oblał rubrykę `budgetAlert` (nazwał
+2 z 3 wad, pominął usunięte testy graniczne, ucięty JSON). **Domyślny model: `openai/gpt-5.6-luna`** (decyzja
+właściciela): wszystkie testy, najtańszy i najszybszy; zapasowy `deepseek/deepseek-v4.1-flash`. Różnica między nimi
+mieści się w rozrzucie jednego przebiegu, przewaga nad `glm-5.3` jest wyraźna. Zmiana modelu w CI bez kodu: zmienna
+repozytorium `AI_REVIEW_MODEL`.
