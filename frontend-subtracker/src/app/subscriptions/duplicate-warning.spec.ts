@@ -30,6 +30,13 @@ describe('duplicateWarningNote', () => {
   ])('describes %j as %j', (item, expected) => {
     expect(duplicateWarningNote(item)).toBe(expected);
   });
+
+  // A code outside the contract (a newer API) gives no note instead of "undefined: 3 z 2".
+  it('gives no note for a code it does not know', () => {
+    const item = category('reached', 3, 2);
+    const unknown = { ...item, duplicateWarning: 'critical' as DuplicateWarning };
+    expect(duplicateWarningNote(unknown)).toBeNull();
+  });
 });
 
 describe('duplicateWarningsSummary', () => {

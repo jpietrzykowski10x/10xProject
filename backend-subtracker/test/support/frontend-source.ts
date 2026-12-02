@@ -77,8 +77,9 @@ export function parseFrontendSource(
     return fail(name, 'no exported const of this name');
   };
 
+  // 'x' or a template without placeholders.
   const stringOf = (name: string, node: ts.Node): string =>
-    ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)
+    ts.isStringLiteralLike(node)
       ? node.text
       : fail(name, `expected a string literal, found ${kindOf(node)}`);
 
@@ -165,8 +166,8 @@ export function parseFrontendSource(
     recordArray(name) {
       return elementsOf(name).map((element) =>
         objectOf(name, element, (value) =>
-          ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)
-            ? value.text
+          ts.isStringLiteralLike(value)
+            ? stringOf(name, value)
             : numberOf(name, value),
         ),
       );

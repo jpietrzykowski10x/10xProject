@@ -182,12 +182,13 @@ export const DUPLICATE_WARNING_LABELS: Record<Exclude<DuplicateWarning, 'none'>,
 };
 
 // The description of a category's duplicate warning (S-07): "Osiągnięto próg: 2 z 2",
-// "Przekroczono próg: 3 z 2"; null without a warning.
+// "Przekroczono próg: 3 z 2"; null without a warning, and for a code the map does not know (e.g. a
+// new one from the API), so it is never shown as "undefined".
 export function duplicateWarningNote(item: CategoryCostTotal): string | null {
   const warning = item.duplicateWarning;
-  return warning === 'none'
-    ? null
-    : `${DUPLICATE_WARNING_LABELS[warning]}: ${item.subscriptionCount} z ${item.duplicateThreshold}`;
+  return warning !== 'none' && warning in DUPLICATE_WARNING_LABELS
+    ? `${DUPLICATE_WARNING_LABELS[warning]}: ${item.subscriptionCount} z ${item.duplicateThreshold}`
+    : null;
 }
 
 const EXCEEDED_FORMS = {

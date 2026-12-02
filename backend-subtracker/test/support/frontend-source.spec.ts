@@ -1,4 +1,4 @@
-import { parseFrontendSource } from './frontend-source.js';
+import { parseFrontendSource, readFrontendSource } from './frontend-source.js';
 
 const FILE = 'subscriptions/example.ts';
 
@@ -148,6 +148,13 @@ describe('parseFrontendSource', () => {
   });
 
   describe('a missing or unsupported symbol', () => {
+    // A frontend file moved or renamed: the contract spec fails with the path, never compares nothing.
+    it('throws with the path of a frontend file that does not exist', () => {
+      expect(() => readFrontendSource('subscriptions/no-such-file.ts')).toThrow(
+        /^Cannot read the frontend source .*frontend-subtracker[\\/]src[\\/]app[\\/]subscriptions[\\/]no-such-file\.ts$/,
+      );
+    });
+
     it('throws with the name of a symbol the file does not have', () => {
       const source = parse("export const OTHER = 'x';");
       expect(() => source.stringRecord('LABELS')).toThrow(

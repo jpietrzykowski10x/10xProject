@@ -140,9 +140,17 @@ const CONSTANTS: [string, string, number, string][] = [
 
 describe('contract values: backend vs frontend', () => {
   const frontendTypes = readFrontendSource(FRONTEND_TYPES_FILE);
+  // Each frontend file parsed once for all its constants.
+  const frontendFiles = new Map(
+    [FRONTEND_TYPES_FILE, FRONTEND_BUDGET_FILE].map((file) => [
+      file,
+      readFrontendSource(file),
+    ]),
+  );
 
-  // Compared as sets: the order of a union or an enum means nothing to the contract. The message
-  // lists the values only one side has.
+  // Compared sorted: the order of a union or an enum means nothing to the contract, but a value
+  // repeated on the frontend (twice in the sort select) does. The message lists the values only one
+  // side has and the frontend's repeated ones.
   it.each(VALUE_SETS)(
     '%s has the same values on both sides',
     (name, kind, backendValues, backendFile) => {
@@ -153,21 +161,29 @@ describe('contract values: backend vs frontend', () => {
       const onlyFrontend = frontendValues.filter(
         (value) => !backendValues.includes(value),
       );
+      const repeated = frontendValues.filter(
+        (value, index) => frontendValues.indexOf(value) !== index,
+      );
       expect(
-        [...new Set(backendValues)].sort(),
+        [...backendValues].sort(),
         `${name} diverged: ${backendFile} (actual) vs frontend-subtracker/src/app/${FRONTEND_TYPES_FILE} (expected); ` +
-          `only in the backend: [${onlyBackend.join(', ')}], only in the frontend: [${onlyFrontend.join(', ')}]`,
-      ).toEqual([...new Set(frontendValues)].sort());
+          `only in the backend: [${onlyBackend.join(', ')}], only in the frontend: [${onlyFrontend.join(', ')}], ` +
+          `repeated in the frontend: [${repeated.join(', ')}]`,
+      ).toEqual([...frontendValues].sort());
     },
   );
 
   it.each(CONSTANTS)(
     '%s is the same on both sides',
     (name, frontendFile, backendValue, backendFile) => {
+      const frontend = frontendFiles.get(frontendFile);
+      if (frontend === undefined) {
+        throw new Error(`No parsed frontend file ${frontendFile}`);
+      }
       expect(
         backendValue,
         `${name} diverged: ${backendFile} (actual) vs frontend-subtracker/src/app/${frontendFile} (expected)`,
-      ).toBe(readFrontendSource(frontendFile).numberConst(name));
+      ).toBe(frontend.numberConst(name));
     },
   );
 });

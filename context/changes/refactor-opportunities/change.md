@@ -1,7 +1,7 @@
 ---
 change_id: refactor-opportunities
 title: Ranking kandydatów do refaktoryzacji z długu przepływu budżetu
-status: implemented
+status: impl_reviewed
 created: 2026-12-02
 updated: 2026-12-02
 archived_at: null
