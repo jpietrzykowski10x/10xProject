@@ -135,7 +135,7 @@ Każda pozycja: rodzaj ryzyka, dowód, czy łapie to CI (dług „tani”) czy n
 | TD-4 | **Unieważnianie sum jako konwencja**: 8 ręcznych `refresh()` na 2 stronach, 4 `clear()` w modułach przekrojowych (auth, layout, account) | kruche sprzężenie FE; domena wstrzyknięta do warstwy auth | lista w Summary; `session-expired.interceptor.ts:25`, `app-shell.ts:61`, `account.ts:133`, `delete-account-dialog.ts:125` | **Częściowo** — testy komponentów sprawdzają GET totals dla edycji, usunięcia, cancel, resume i `/budget`; nie dla dodania (TG-2) |
 | TD-5 | **Sumy nieaktualne poza bieżącą kartą** (inna karta, job 00:05) — brak odpytywania i nasłuchu focus | inference z braku mechanizmu | brak wywołań poza listą w Summary (grep `totals.(load|refresh)`) | Nie dotyczy — zachowanie, nie regresja |
 | TD-6 | **Dwie drogi zmiany statusu**: `PUT` jako wolna korekta (ten sam DTO co POST) i warunkowe akcje cyklu życia | rozproszony niezmiennik | kontroler (POST/PUT na `CreateSubscriptionDto`), `transition()` `:302-337`; szczegóły i plan: `context/domain/02-invariant-aggregate-refactor.md` | Tak dla dzisiejszych reguł (e2e 409/400), nie dla nowych ścieżek zapisu |
-| TD-7 | **Kolejność kategorii jako niejawny kontrakt** („monthly desc, then Polish name order”), z którego korzystają mail, admin i FE | connascence of position | `BE/subscriptions/cost-totals.ts` (sortowanie w `costTotals`), komentarz w FE `subscription.types.ts:155` | Tak — `cost-totals.spec.ts:308,332` |
+| TD-7 | **Kolejność kategorii jako niejawny kontrakt** („monthly desc, then Polish name order”), z którego korzystają mail, admin i FE | connascence of position | `BE/subscriptions/cost-totals.ts` (sortowanie w `costTotals`), komentarz w FE `subscription.types.ts:155` | Tak — BE `cost-totals.spec.ts:196,220` (raport: 308,332; poprawione 2026-12-02 w `refactor-opportunities`) |
 
 **Luki w testach** (szczegóły: tabela niżej):
 
@@ -181,7 +181,8 @@ przejdzie przez wszystkie bramki. TD-2 i TD-4 leżą pośrodku.
 **Graf statyczny** (importujący spoza testów): BE `subscriptions.module.ts` 2 (`app.module`, `admin.module`);
 BE `subscriptions.service.ts` 4; BE `cost-totals.ts` 3; BE `budget-alert.ts` 7 (w tym encja `budget-settings`
 i `update-budget.dto`); FE `subscriptions.service.ts` 8; FE `cost-totals.store.ts` 8 (w tym interceptor auth i
-app-shell). FE `subscription.types.ts`: 46 importujących ze specami. Zgodne z `context/map/evidence/3-structure.md`.
+app-shell). FE `subscription.types.ts`: 39 importujących ze specami (raport: 46; grep `subscription.types'` w `FE/`,
+2026-12-02), 40 razem z `budget.types.ts`. Zgodne z `context/map/evidence/3-structure.md`.
 
 **Współzmiana** (378 commitów bez merge'y, bez `context/` i `*.md`):
 
