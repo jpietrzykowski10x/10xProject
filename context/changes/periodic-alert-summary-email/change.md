@@ -1,7 +1,7 @@
 ---
 change_id: periodic-alert-summary-email
 title: Okresowy e-mail z aktywnymi alertami (S-21)
-status: implementing
+status: implemented
 created: 2026-12-01
 updated: 2026-12-02
 archived_at: null

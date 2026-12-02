@@ -355,10 +355,10 @@ jeden mail od razu dla kont z alertami — zamierzone nadrobienie miesiąca. Wyc
 
 #### Automated
 
-- [x] 3.1 Testy frontendu przechodzą w obu strefach czasowych: `npm run test:ci`
-- [x] 3.2 Build frontendu bez błędów: `npm run build`
-- [x] 3.3 Testy w przeglądarce przechodzą: `npm run build:e2e` i `npm run e2e`
+- [x] 3.1 Testy frontendu przechodzą w obu strefach czasowych: `npm run test:ci` — a8b633c
+- [x] 3.2 Build frontendu bez błędów: `npm run build` — a8b633c
+- [x] 3.3 Testy w przeglądarce przechodzą: `npm run build:e2e` i `npm run e2e` — a8b633c
 
 #### Manual
 
-- [x] 3.4 Sekcja „Powiadomienia” na `/account` wygląda spójnie z resztą strony w trzech szerokościach, a przełącznik zapisuje się od razu
+- [x] 3.4 Sekcja „Powiadomienia” na `/account` wygląda spójnie z resztą strony w trzech szerokościach, a przełącznik zapisuje się od razu — a8b633c
