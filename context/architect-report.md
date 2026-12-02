@@ -1,0 +1,84 @@
+# Raport architektoniczny — moduł 4 (10xArchitect)
+
+> **SZKIC 2026-12-02.** Sekcje 1–3 i 5 są zbudowane z artefaktów. Sekcja 4 czeka na `plan.md` z `/10x-plan
+> refactor-opportunities` (decyzja właściciela), sekcja 6 na tekst właściciela. Weryfikacja ast-grepem (L3, L4) czeka.
+
+## 1. Opisany projekt
+
+Wszystkie cztery artefakty powstały na jednym repozytorium: **SubTracker** (`10xProject`) — aplikacja do śledzenia
+osobistych subskrypcji z cyklem życia, sumami kosztów, budżetem z alertami i panelem administratora. Stack: Angular 22
+SSR + Angular Material, NestJS 12 + TypeORM + PostgreSQL 16, natywny ESM, dwie niezależne aplikacje bez monorepo,
+wdrażane na MyDevil (FreeBSD). Skala: ok. 10 tygodni budowy przez jedną osobę z agentem, 378 commitów bez merge'y,
+ok. 100 PR-ów, 11 możliwości produktu. Artefakty: L2 `context/map/repo-map.md`, L3
+`context/changes/subscription-budget-flow-analysis/research.md`, L4 `context/changes/refactor-opportunities/
+research.md` + `plan.md`, L5 `context/domain/` (`domain-distillation.md`, `glossary.md`,
+`02-invariant-aggregate-refactor.md`, `03-anti-corruption-layer.md`).
+
+## 2. Mapa projektu (L2)
+
+- **Dwie strefy ryzyka.** (1) Alarmy operatora: watchdog i ograniczanie alarmów poprawiane kilka razy. (2) Domena
+  subskrypcji: lista, budżet i kategorie zmieniają się razem w jednym module Nest (`subscriptions.module.ts` Ce 17,
+  zasięg przechodni 86 plików, współzmiana 0,76–0,78).
+- **„Gorąco” w dużej części to proces, nie niestabilność:** 35 % zmian to dokumentacja planów, 34–35 z 51 commitów
+  `fix` to obowiązkowy krok poprawek po przeglądzie, 0 cofnięć kodu produktu.
+- **Entry pointy:** `app.module.ts`, `subscriptions.module.ts` → `subscriptions.service.ts`, czyste funkcje
+  `budget-alert.ts` i `cost-totals.ts`, jedyny klient HTTP domeny we froncie.
+- **Unknowns:** brak wspólnego kontraktu typów BE/FE (pilnują go tylko e2e), graf nie widzi DI Nest po tokenie,
+  cronów ani kaskad w bazie; błędy produkcyjne są poza zasięgiem mapy.
+
+## 3. Analiza ficzera (L3)
+
+**Przepływ:** zapis subskrypcji (POST/PUT, cancel/resume) i ustawień budżetu → sumy kosztów i alerty limitu → odświeżenie
+sum we froncie. Wybrany ze strefy ryzyka nr 2, bo ma największy zasięg w kodzie produktu i dwa unknowns z mapy.
+
+**Feature overview.** Dane wchodzą z formularza i dialogów przez jeden serwis HTTP; waliduje je globalny
+`ValidationPipe` z DTO (jeden DTO dla POST i PUT). Stan zmienia się w `SubscriptionsService` (pojedyncze INSERT/UPDATE,
+warunkowy UPDATE dla akcji cyklu życia) i w jednej transakcji `BudgetService.write`. **Sumy, ostrzeżenia i alerty nie
+są zapisywane** — `costTotals` liczy je przy każdym `GET /subscriptions/totals`; zapis zwraca tylko subskrypcję, więc
+front sam woła `CostTotalsStore.refresh()` (8 wywołań na 2 stronach).
+
+**Technical debt (najważniejsze):**
+- **Etykiety stanów alertu w ręcznych kopiach BE (mail S-21) i FE** — connascence of meaning między aplikacjami, 0
+  wspólnych zmian, żaden test nie łączy kopii; rozjazd przejdzie przez wszystkie bramki CI.
+- **Kontrakt typów BE/FE kopiowany ręcznie** — `subscription.types` BE i FE zmieniały się razem w 7 z 7 change'y;
+  `Record<>` chroni kompletność tylko względem własnej unii.
+- **Unieważnianie sum jako konwencja** — 7 ręcznych `refresh()` po zapisie i 4 `clear()` w auth/layout/account; dwa
+  brakujące wywołania znalazły dopiero przeglądy.
+- **Luka testowa:** żaden test w przeglądarce nie sprawdza, że sumy w powłoce zmieniają się po zapisie.
+
+Twierdzenia liczbowe sprawdzone grepem (8× `refresh()`, 4× `clear()`, 3 pliki z `COUNTED_STATUSES`); **ast-grep:
+do uzupełnienia**.
+
+## 4. Plan refaktoryzacji (L4)
+
+**Ranking z eksploracji** (`refactor-opportunities/research.md`, trzy podagenty: kształt, intencjonalność z gita,
+wykonalność): (1) strażnik kontraktu BE↔FE w CI — specy zgodności etykiet, wartości enumów i wektorów kwot, bez zmian
+w runtime (koszt S–M); (2) unieważnianie sum w warstwie danych i jeden sygnał końca sesji (M, po trzech testach
+charakteryzujących); (3) nazwany komparator kolejności kategorii (S). Odrzucone: wspólny pakiet typów (łamie decyzję
+„bez monorepo” i nie przeżyje deployu na FreeBSD), generacja z OpenAPI (L), ujednolicenie `toGrosze` (różnica celowa),
+K5 „dwie drogi zmiany statusu” (to przeprojektowanie pojęć biznesowych → plan 02 z L5).
+
+**Wybrana opcja, czego NIE robimy, fazy i weryfikacja:** _do uzupełnienia po `/10x-plan refactor-opportunities`._
+
+## 5. Domena wg DDD (L5)
+
+- **Ubiquitous language:** subskrypcja i jej **status** (trial → active → cancelled_pending → cancelled), **„wliczane”
+  subskrypcje** (`COUNTED_STATUSES`), **suma miesięczna** (zaokrąglana per subskrypcja, nigdy rok/12), **alert
+  budżetowy** z progami ostrzeżenia i alarmu, **próg duplikatów**. Z 31 terminów 4 nie mają kodu — wszystkie z
+  niezbudowanych wymagań.
+- **Najważniejsze rozjazdy model-vs-kod:** słowo „aktywne” znaczy cztery rzeczy (status, wliczane statusy, konto
+  niezablokowane, rola); PRD obiecuje usunięcie danych w 30 dni, a kopie bazy trzymają je 180 dni (decyzja właściciela,
+  której PRD nie odnotowywał); PRD sugeruje trwały stan alertu kategorii, a kod liczy go przy odczycie.
+- **Niezmiennik #1: spójność stanu cyklu życia subskrypcji** (`trial` ma datę końca triala i rozliczenie nie wcześniej;
+  inne statusy jej nie mają; stan zmienia się tylko dozwolonym przejściem albo korektą dającą stan spójny). Rdzeń 5/5
+  (FR-013), rozsmarowany w ok. 14 miejscach w 4 warstwach, **naruszalny od środka** — strażnik stoi tylko na brzegu HTTP,
+  akcje i job piszą stan surowym SQL, baza nie ma CHECK. **Agregat:** `Subscription` jako jedyny strażnik (fabryka
+  `lifecycleFrom`, metody `cancel`/`resume`/`advance`/`correct`, nazwane błędy domenowe, zapis warunkowy w repozytorium).
+- **Anti-Corruption Layer:** przecieka **TypeORM** — zna go 70 plików produkcyjnych backendu w 10 warstwach (encje,
+  18 serwisów, moduły, kontroler `/health`, CLI, migracje, `shared/{database,logging,filters,process}`); kształt
+  `QueryFailedError` odtwarzany ręcznie w 7 miejscach, `EntityManager` przechodzi przez granice modułów. Kryterium
+  sukcesu: grep po pakiecie poza katalogami ACL zwraca dziś 48 plików, po refaktorze 0.
+
+## 6. Decyzje, które należą do mnie
+
+_Do napisania przez właściciela (3–5 zdań): co AI podpowiedziało, a co rozstrzygnąłem sam i dlaczego._
