@@ -338,28 +338,28 @@ Nie dotyczy (bez zmian bazy i kontraktu HTTP). Każda faza to osobny commit; cof
 
 #### Automated
 
-- [x] 1.1 Testy backendu przechodzą: `cd backend-subtracker && npm test`
-- [x] 1.2 Lint backendu przechodzi: `cd backend-subtracker && npm run lint`
-- [x] 1.3 Testy frontu przechodzą: `cd frontend-subtracker && npm test`
-- [x] 1.4 Celowe zepsucie: zmiana jednego słowa w `BUDGET_ALERT_LABELS` frontu czerwieni `alert-labels.contract.spec.ts`; po cofnięciu zielono
-- [x] 1.5 Spec helpera pokrywa nieznaleziony symbol (wyjątek z nazwą) i każdy obsługiwany kształt
+- [x] 1.1 Testy backendu przechodzą: `cd backend-subtracker && npm test` — 71a1347
+- [x] 1.2 Lint backendu przechodzi: `cd backend-subtracker && npm run lint` — 71a1347
+- [x] 1.3 Testy frontu przechodzą: `cd frontend-subtracker && npm test` — 71a1347
+- [x] 1.4 Celowe zepsucie: zmiana jednego słowa w `BUDGET_ALERT_LABELS` frontu czerwieni `alert-labels.contract.spec.ts`; po cofnięciu zielono — 71a1347
+- [x] 1.5 Spec helpera pokrywa nieznaleziony symbol (wyjątek z nazwą) i każdy obsługiwany kształt — 71a1347
 
 #### Manual
 
-- [x] 1.6 Komunikat błędu przy celowym zepsuciu jasno mówi, która para i który plik się rozjechały
+- [x] 1.6 Komunikat błędu przy celowym zepsuciu jasno mówi, która para i który plik się rozjechały — 71a1347
 
 ### Phase 2: Zgodność wartości kontraktu (K2a)
 
 #### Automated
 
-- [ ] 2.1 Testy backendu przechodzą: `cd backend-subtracker && npm test`
-- [ ] 2.2 Lint backendu przechodzi: `cd backend-subtracker && npm run lint`
-- [ ] 2.3 Celowe zepsucie: dodanie wartości do unii `PaymentMethod` we froncie czerwieni spec; zmiana `AMOUNT_MAX` we froncie też; po cofnięciu zielono
-- [ ] 2.4 Walidacja progów bez zmian: `cd backend-subtracker && npx vitest run src/subscriptions/dtos/update-budget.dto.spec.ts` i `npx vitest run --config ./vitest.config.e2e.ts test/subscriptions/budget.e2e-spec.ts`
+- [x] 2.1 Testy backendu przechodzą: `cd backend-subtracker && npm test`
+- [x] 2.2 Lint backendu przechodzi: `cd backend-subtracker && npm run lint`
+- [x] 2.3 Celowe zepsucie: dodanie wartości do unii `PaymentMethod` we froncie czerwieni spec; zmiana `AMOUNT_MAX` we froncie też; po cofnięciu zielono
+- [x] 2.4 Walidacja progów bez zmian: `cd backend-subtracker && npx vitest run src/subscriptions/dtos/update-budget.dto.spec.ts` i `npx vitest run --config ./vitest.config.e2e.ts test/subscriptions/budget.e2e-spec.ts`
 
 #### Manual
 
-- [ ] 2.5 Lista par w specu zgadza się z listą w planie; każda pominięta para ma komentarz z powodem
+- [x] 2.5 Lista par w specu zgadza się z listą w planie; każda pominięta para ma komentarz z powodem
 
 ### Phase 3: Wspólne wektory kwoty miesięcznej (K3)
 
