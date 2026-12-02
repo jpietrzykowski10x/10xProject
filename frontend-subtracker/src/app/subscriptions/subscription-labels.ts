@@ -16,6 +16,7 @@ import type {
   BudgetAlert,
   CategoryCostTotal,
   CostTotals,
+  DuplicateWarning,
   LimitForecast,
   PaymentMethod,
   Subscription,
@@ -172,17 +173,22 @@ export function subscriptionCountLabel(count: number): string {
   return `${count} ${polishPlural(count, SUBSCRIPTION_FORMS)}`;
 }
 
+// S-07: the state of a category's duplicate warning in words; the alert summary mail says the same.
+// Pinned to the backend copy (alert-summary.ts) by backend-subtracker/test/contract/
+// alert-labels.contract.spec.ts: change both sides together, or that spec fails.
+export const DUPLICATE_WARNING_LABELS: Record<Exclude<DuplicateWarning, 'none'>, string> = {
+  reached: 'Osiągnięto próg',
+  exceeded: 'Przekroczono próg',
+};
+
 // The description of a category's duplicate warning (S-07): "Osiągnięto próg: 2 z 2",
-// "Przekroczono próg: 3 z 2"; null without a warning.
+// "Przekroczono próg: 3 z 2"; null without a warning, and for a code the map does not know (e.g. a
+// new one from the API), so it is never shown as "undefined".
 export function duplicateWarningNote(item: CategoryCostTotal): string | null {
-  switch (item.duplicateWarning) {
-    case 'reached':
-      return `Osiągnięto próg: ${item.subscriptionCount} z ${item.duplicateThreshold}`;
-    case 'exceeded':
-      return `Przekroczono próg: ${item.subscriptionCount} z ${item.duplicateThreshold}`;
-    default:
-      return null;
-  }
+  const warning = item.duplicateWarning;
+  return warning !== 'none' && warning in DUPLICATE_WARNING_LABELS
+    ? `${DUPLICATE_WARNING_LABELS[warning]}: ${item.subscriptionCount} z ${item.duplicateThreshold}`
+    : null;
 }
 
 const EXCEEDED_FORMS = {
@@ -211,7 +217,9 @@ export function duplicateWarningsSummary(categories: readonly CategoryCostTotal[
   return parts.length > 0 ? parts.join(', ') : null;
 }
 
-// S-08: the state of a monthly limit in words, so colour is never the only information.
+// S-08: the state of a monthly limit in words, so colour is never the only information. Pinned to
+// the backend copy (alert-summary.ts) by backend-subtracker/test/contract/
+// alert-labels.contract.spec.ts: change both sides together, or that spec fails.
 export const BUDGET_ALERT_LABELS: Record<Exclude<BudgetAlert, 'none'>, string> = {
   near: 'Zbliżasz się do limitu',
   // S-20: above the account's alarm threshold, yet not above the limit.

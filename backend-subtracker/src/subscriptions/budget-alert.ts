@@ -16,8 +16,12 @@ export enum BudgetAlert {
 // thresholds the states are exactly those of S-08.
 export const BUDGET_WARNING_PERCENT_DEFAULT = 80;
 export const BUDGET_ALARM_PERCENT_DEFAULT = 100;
-// A threshold is a share of the limit, never above it: going over the limit is `exceeded`.
+// A threshold is a share of the limit from 0, never above it (going over the limit is `exceeded`),
+// with at most two decimals, the scale of the numeric(5,2) columns. The frontend keeps the same
+// three bounds (budget/budget.types.ts); the contract spec compares them.
+export const BUDGET_ALERT_PERCENT_MIN = 0;
 export const BUDGET_ALERT_PERCENT_MAX = 100;
+export const BUDGET_ALERT_PERCENT_FRACTION_DIGITS = 2;
 
 // The account's thresholds in the API's format of the numeric(5,2) columns ("92.50"), warning
 // strictly below alarm (UpdateBudgetDto keeps it so).

@@ -1,9 +1,11 @@
+import { applyDecorators } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
   IsInt,
+  IsNumber,
   IsOptional,
   IsUUID,
   Max,
@@ -14,7 +16,11 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { IsAmount } from '../../shared/validation/amount.js';
-import { BUDGET_ALERT_PERCENT_MAX } from '../budget-alert.js';
+import {
+  BUDGET_ALERT_PERCENT_FRACTION_DIGITS,
+  BUDGET_ALERT_PERCENT_MAX,
+  BUDGET_ALERT_PERCENT_MIN,
+} from '../budget-alert.js';
 import {
   DUPLICATE_THRESHOLD_MAX,
   DUPLICATE_THRESHOLD_MIN,
@@ -53,6 +59,19 @@ export class CategoryBudgetDto {
 const namesThresholds = (dto: UpdateBudgetDto): boolean =>
   dto.budgetWarningPercent !== undefined ||
   dto.budgetAlarmPercent !== undefined;
+
+// A limit alert threshold (S-20): the same validators as @IsAmount, but with the percent bounds as
+// named constants, which the contract spec compares with the frontend's copies.
+const IsAlertPercent = () =>
+  applyDecorators(
+    IsNumber({
+      allowNaN: false,
+      allowInfinity: false,
+      maxDecimalPlaces: BUDGET_ALERT_PERCENT_FRACTION_DIGITS,
+    }),
+    Min(BUDGET_ALERT_PERCENT_MIN),
+    Max(BUDGET_ALERT_PERCENT_MAX),
+  );
 
 // The warning threshold strictly below the alarm one, so the orange stage never disappears. A
 // threshold that is not a number has its own error.
@@ -93,12 +112,12 @@ export class UpdateBudgetDto {
 
   // The limit alert thresholds (S-20) in percent of a limit, 0–100 with at most two decimals.
   @ValidateIf(namesThresholds)
-  @IsAmount(BUDGET_ALERT_PERCENT_MAX)
+  @IsAlertPercent()
   @BelowAlarmPercent()
   budgetWarningPercent?: number;
 
   @ValidateIf(namesThresholds)
-  @IsAmount(BUDGET_ALERT_PERCENT_MAX)
+  @IsAlertPercent()
   budgetAlarmPercent?: number;
 
   // Validated when present, and also when every other field is missing too: an empty body then

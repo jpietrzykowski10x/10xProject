@@ -28,7 +28,9 @@ export const COUNTED_STATUSES: readonly SubscriptionStatus[] = [
 ];
 
 // The price per month: a yearly amount divided by 12 and rounded to the grosz per subscription,
-// a half grosz up (test-plan.md §2, the same rule as the frontend's monthlyAmount).
+// a half grosz up (test-plan.md §2, the same rule as the frontend's monthlyAmount). Pinned to it by
+// backend-subtracker/test/contract/monthly-amount.contract.spec.ts on the shared vectors in
+// frontend-subtracker/src/app/subscriptions/monthly-amount.vectors.ts.
 export function monthlyGrosze(grosze: number, cycle: BillingCycle): number {
   return cycle === BillingCycle.YEARLY ? Math.round(grosze / 12) : grosze;
 }

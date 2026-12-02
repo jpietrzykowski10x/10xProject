@@ -15,7 +15,7 @@ verified_at_commit: 0c894fc
 
 # Research: refactor opportunities z długu przepływu budżetu
 
-**Wejście**: `context/changes/subscription-budget-flow-analysis/research.md` (TD-1…TD-7, TG-1…TG-5), mapa
+**Wejście**: `context/archive/2026-12-02-subscription-budget-flow-analysis/research.md` (TD-1…TD-7, TG-1…TG-5), mapa
 `context/map/repo-map.md`, `context/domain/02-invariant-aggregate-refactor.md`. Ustalenia wejścia traktowane jako
 dowody, nie wyprowadzane od nowa. Ścieżki: `BE/` = `backend-subtracker/src/`, `FE/` = `frontend-subtracker/src/app/`,
 `A/` = `context/archive/`. Tagi: **[E]** dowód, **[I]** wniosek, **[U]** niewiadoma.

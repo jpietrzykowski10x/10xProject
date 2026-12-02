@@ -4,7 +4,7 @@
 
 Backend i frontend trzymają ręczne kopie kontraktu: etykiety stanów alertu (mail S-21 vs front), wartości unii i
 enumów oraz stałe, regułę kwoty miesięcznej. Żaden test nie łączy kopii, więc rozjazd przechodzi przez wszystkie bramki
-CI (TD-1, TD-2, TD-3 w `context/changes/subscription-budget-flow-analysis/research.md`). Plan dodaje **strażnika**:
+CI (TD-1, TD-2, TD-3 w `context/archive/2026-12-02-subscription-budget-flow-analysis/research.md`). Plan dodaje **strażnika**:
 specy zgodności w jobie `backend`, które czytają źródła frontu przez AST TypeScriptu i porównują je z wartościami
 backendu. Zachowanie aplikacji się nie zmienia; duplikacja zostaje (świadome decyzje projektu), ale przestaje być
 niepilnowana. To pozycja #1 rankingu z `research.md` tej zmiany, w zakresie K1 + K2a + K3.
@@ -325,8 +325,8 @@ Nie dotyczy (bez zmian bazy i kontraktu HTTP). Każda faza to osobny commit; cof
 
 ## References
 
-- Research: `context/changes/refactor-opportunities/research.md` (ranking, pozycja #1; weryfikacja ast-grepem)
-- Analiza przepływu: `context/changes/subscription-budget-flow-analysis/research.md` (TD-1, TD-2, TD-3)
+- Research: `context/archive/2026-12-02-refactor-opportunities/research.md` (ranking, pozycja #1; weryfikacja ast-grepem)
+- Analiza przepływu: `context/archive/2026-12-02-subscription-budget-flow-analysis/research.md` (TD-1, TD-2, TD-3)
 - Wzorzec czytania źródła drugiej aplikacji: `frontend-subtracker/e2e/support/accounts.ts:20-29`
 - Decyzja o ręcznej kopii w mailu: `context/archive/2026-12-01-periodic-alert-summary-email/plan.md:61`, `backend-patterns.md:238`
 
@@ -338,50 +338,50 @@ Nie dotyczy (bez zmian bazy i kontraktu HTTP). Każda faza to osobny commit; cof
 
 #### Automated
 
-- [ ] 1.1 Testy backendu przechodzą: `cd backend-subtracker && npm test`
-- [ ] 1.2 Lint backendu przechodzi: `cd backend-subtracker && npm run lint`
-- [ ] 1.3 Testy frontu przechodzą: `cd frontend-subtracker && npm test`
-- [ ] 1.4 Celowe zepsucie: zmiana jednego słowa w `BUDGET_ALERT_LABELS` frontu czerwieni `alert-labels.contract.spec.ts`; po cofnięciu zielono
-- [ ] 1.5 Spec helpera pokrywa nieznaleziony symbol (wyjątek z nazwą) i każdy obsługiwany kształt
+- [x] 1.1 Testy backendu przechodzą: `cd backend-subtracker && npm test` — 71a1347
+- [x] 1.2 Lint backendu przechodzi: `cd backend-subtracker && npm run lint` — 71a1347
+- [x] 1.3 Testy frontu przechodzą: `cd frontend-subtracker && npm test` — 71a1347
+- [x] 1.4 Celowe zepsucie: zmiana jednego słowa w `BUDGET_ALERT_LABELS` frontu czerwieni `alert-labels.contract.spec.ts`; po cofnięciu zielono — 71a1347
+- [x] 1.5 Spec helpera pokrywa nieznaleziony symbol (wyjątek z nazwą) i każdy obsługiwany kształt — 71a1347
 
 #### Manual
 
-- [ ] 1.6 Komunikat błędu przy celowym zepsuciu jasno mówi, która para i który plik się rozjechały
+- [x] 1.6 Komunikat błędu przy celowym zepsuciu jasno mówi, która para i który plik się rozjechały — 71a1347
 
 ### Phase 2: Zgodność wartości kontraktu (K2a)
 
 #### Automated
 
-- [ ] 2.1 Testy backendu przechodzą: `cd backend-subtracker && npm test`
-- [ ] 2.2 Lint backendu przechodzi: `cd backend-subtracker && npm run lint`
-- [ ] 2.3 Celowe zepsucie: dodanie wartości do unii `PaymentMethod` we froncie czerwieni spec; zmiana `AMOUNT_MAX` we froncie też; po cofnięciu zielono
-- [ ] 2.4 Walidacja progów bez zmian: `cd backend-subtracker && npx vitest run src/subscriptions/dtos/update-budget.dto.spec.ts` i `npx vitest run --config ./vitest.config.e2e.ts test/subscriptions/budget.e2e-spec.ts`
+- [x] 2.1 Testy backendu przechodzą: `cd backend-subtracker && npm test` — 4650ff9
+- [x] 2.2 Lint backendu przechodzi: `cd backend-subtracker && npm run lint` — 4650ff9
+- [x] 2.3 Celowe zepsucie: dodanie wartości do unii `PaymentMethod` we froncie czerwieni spec; zmiana `AMOUNT_MAX` we froncie też; po cofnięciu zielono — 4650ff9
+- [x] 2.4 Walidacja progów bez zmian: `cd backend-subtracker && npx vitest run src/subscriptions/dtos/update-budget.dto.spec.ts` i `npx vitest run --config ./vitest.config.e2e.ts test/subscriptions/budget.e2e-spec.ts` — 4650ff9
 
 #### Manual
 
-- [ ] 2.5 Lista par w specu zgadza się z listą w planie; każda pominięta para ma komentarz z powodem
+- [x] 2.5 Lista par w specu zgadza się z listą w planie; każda pominięta para ma komentarz z powodem — 4650ff9
 
 ### Phase 3: Wspólne wektory kwoty miesięcznej (K3)
 
 #### Automated
 
-- [ ] 3.1 Testy backendu przechodzą: `cd backend-subtracker && npm test`
-- [ ] 3.2 Testy frontu przechodzą (obie strefy czasowe, jak CI): `cd frontend-subtracker && npm run test:ci`
-- [ ] 3.3 Lint backendu przechodzi: `cd backend-subtracker && npm run lint`
-- [ ] 3.4 Celowe zepsucie: `Math.round` → `Math.floor` w BE `monthlyGrosze` czerwieni spec kontraktowy; to samo we froncie czerwieni spec FE; po cofnięciu zielono
+- [x] 3.1 Testy backendu przechodzą: `cd backend-subtracker && npm test` — e2393a0
+- [x] 3.2 Testy frontu przechodzą (obie strefy czasowe, jak CI): `cd frontend-subtracker && npm run test:ci` — e2393a0
+- [x] 3.3 Lint backendu przechodzi: `cd backend-subtracker && npm run lint` — e2393a0
+- [x] 3.4 Celowe zepsucie: `Math.round` → `Math.floor` w BE `monthlyGrosze` czerwieni spec kontraktowy; to samo we froncie czerwieni spec FE; po cofnięciu zielono — e2393a0
 
 #### Manual
 
-- [ ] 3.5 Każdy wektor ma komentarz z ręcznym wyliczeniem, zgodnym z test-plan §2
+- [x] 3.5 Każdy wektor ma komentarz z ręcznym wyliczeniem, zgodnym z test-plan §2 — e2393a0
 
 ### Phase 4: Domknięcie dokumentacji i pełne zestawy
 
 #### Automated
 
-- [ ] 4.1 Pełne testy backendu: `cd backend-subtracker && npm test` i `npm run lint`
-- [ ] 4.2 Pełne testy frontu: `cd frontend-subtracker && npm run test:ci`
-- [ ] 4.3 `grep -rn "kept in step by hand" backend-subtracker/src frontend-subtracker/src` zwraca 0 trafień
+- [x] 4.1 Pełne testy backendu: `cd backend-subtracker && npm test` i `npm run lint` — b14b55a
+- [x] 4.2 Pełne testy frontu: `cd frontend-subtracker && npm run test:ci` — b14b55a
+- [x] 4.3 `grep -rn "kept in step by hand" backend-subtracker/src frontend-subtracker/src` zwraca 0 trafień — b14b55a
 
 #### Manual
 
-- [ ] 4.4 Wpis w `backend-patterns.md` i przepis w `test-plan.md` są zrozumiałe bez czytania tego planu
+- [x] 4.4 Wpis w `backend-patterns.md` i przepis w `test-plan.md` są zrozumiałe bez czytania tego planu — b14b55a

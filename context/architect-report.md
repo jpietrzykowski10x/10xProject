@@ -1,7 +1,7 @@
 # Raport architektoniczny — moduł 4 (10xArchitect)
 
-> **SZKIC 2026-12-02.** Sekcje 1–5 są zbudowane z artefaktów (plan L4 przed `/10x-plan-review`), sekcja 6
-> to decyzje właściciela.
+> Stan na 2026-12-02. Sekcje 1–5 są zbudowane z artefaktów, sekcja 6 to decyzje właściciela. Plan L4 przeszedł
+> `/10x-plan-review` i został wykonany (sekcja 4, „Wykonanie”).
 
 ## 1. Opisany projekt
 
@@ -10,8 +10,8 @@ osobistych subskrypcji z cyklem życia, sumami kosztów, budżetem z alertami i 
 SSR + Angular Material, NestJS 12 + TypeORM + PostgreSQL 16, natywny ESM, dwie niezależne aplikacje bez monorepo,
 wdrażane na MyDevil (FreeBSD). Skala: ok. 10 tygodni budowy przez jedną osobę z agentem, 378 commitów bez merge'y,
 ok. 100 PR-ów, 11 możliwości produktu. Artefakty: L2 `context/map/repo-map.md`, L3
-`context/changes/subscription-budget-flow-analysis/research.md`, L4 `context/changes/refactor-opportunities/
-research.md` + `plan.md`, L5 `context/domain/` (`domain-distillation.md`, `glossary.md`,
+`context/archive/2026-12-02-subscription-budget-flow-analysis/research.md`, L4 `context/archive/2026-12-02-refactor-opportunities/
+research.md` + `plan.md` (+ `reviews/plan-review.md`, `reviews/impl-review.md`), L5 `context/domain/` (`domain-distillation.md`, `glossary.md`,
 `02-invariant-aggregate-refactor.md`, `03-anti-corruption-layer.md`).
 
 ## 2. Mapa projektu (L2)
@@ -66,17 +66,28 @@ frontu przez AST TypeScriptu (`subscription-labels.ts` importuje `@angular/commo
 job `backend`, gdy para się rozjedzie.
 
 **Czego świadomie NIE robimy:** wspólnego pakietu typów ani OpenAPI, etykiet w odpowiedzi API, kształtu interfejsów (tylko
-wartości), pary 'mies.' vs '/ mies.' (różne formaty), ujednolicenia `toGrosze`, K4–K6.
+wartości), pary 'mies.' vs '/ mies.' (różne formaty), formatu zdania wokół etykiety (`: N z M`, kwoty w nawiasie — pilnują
+go specy każdej strony), ujednolicenia `toGrosze`, K4–K6.
 
 **Fazy** (każda osobny commit, specy wchodzą zielone — opisują dzisiejszy stan — a skuteczność dowodzi celowe zepsucie):
 1. Czytnik źródła frontu z własnym specem + zgodność etykiet alertów (mail vs front) — auto: `npm test`, lint, testy FE,
    celowe zepsucie słowa; ręcznie: czytelność komunikatu błędu.
-2. Zgodność wartości sześciu unii/enumów i stałych kontraktu — auto: testy, lint, zepsucie unii i `AMOUNT_MAX`; ręcznie:
-   lista par zgodna z planem.
-3. Wspólne wektory kwoty miesięcznej (liczone ręcznie) w specu FE i BE — auto: testy obu stron, `Math.round` →
+2. Zgodność wartości sześciu unii/enumów i dziesięciu stałych kontraktu; backend dostaje brakujące stałe progów
+   procentowych (`BUDGET_ALERT_PERCENT_MIN`, `_FRACTION_DIGITS`), użyte przez walidację DTO bez zmiany odpowiedzi 400 —
+   auto: testy, lint, spec DTO i e2e budżetu, zepsucie unii i `AMOUNT_MAX`; ręcznie: lista par zgodna z planem.
+3. Wspólne wektory kwoty miesięcznej (8, liczone ręcznie, w tym pół grosza nad parzystą liczbą groszy: `96.06` → `8.01`,
+   którego zaokrąglenie „do parzystej” nie przejdzie) w specu FE i BE — auto: testy obu stron, `Math.round` →
    `Math.floor` czerwieni oba specy; ręcznie: wyliczenie przy każdym wektorze.
 4. Domknięcie: komentarze „kept in step by hand” → wskazanie specu, `backend-patterns.md`, `test-plan.md` §6.3 — auto:
    pełne zestawy, grep = 0; ręcznie: dokumenty zrozumiałe bez planu.
+
+**Przegląd i wykonanie.** `/10x-plan-review`: SOUND, 5 ustaleń, wszystkie naniesione na plan przed implementacją
+(`reviews/plan-review.md`). Wykonanie przez `/10x-implement` (podagent na fazę, bramki i celowe zepsucie w głównej
+sesji): commity `71a1347`, `4650ff9`, `e2393a0`, `b14b55a` + epilog, PR #104. W każdej fazie celowe zepsucie jednej kopii
+zaczerwieniło właściwy spec z komunikatem wskazującym parę i oba pliki. `/10x-impl-review` całego planu: APPROVED, 0
+ostrzeżeń, 5 obserwacji, z których 4 poprawiono (`54884ee`, m.in. nieznany kod alertu nie daje już „undefined” w UI,
+powtórzona wartość unii we froncie czerwieni spec), jedna zostawiona zgodnie z planem (`reviews/impl-review.md`).
+Zachowanie aplikacji bez zmian: backend 1144 testy, front 912 testów w dwóch strefach czasowych.
 
 ## 5. Domena wg DDD (L5)
 
@@ -99,12 +110,4 @@ wartości), pary 'mies.' vs '/ mies.' (różne formaty), ujednolicenia `toGrosze
 
 ## 6. Decyzje, które należą do mnie
 
-AI zmapowało kod, wskazało miejsca niezgodne z dokumentacją i zaproponowało kolejność napraw, ale o tym, jak ma działać
-produkt, decydowałem ja. Zaakceptowałem ryzyko, że przypomnienie o końcu triala przepadnie, jeśli serwer padnie tuż przed
-wysyłką, bo taka awaria jest rzadka, a wolę stracić jeden mail, niż wysłać go dwa razy. Zostawiłem „Usuń” przy każdej
-własnej kategorii, także takiej z subskrypcjami: backend i tak musi sprawdzić to przy usuwaniu, bo stan mógł się zmienić
-od otwarcia strony, a użytkownik dostaje jasny komunikat, dlaczego się nie udało. Zgodziłem się, by kopie bazy trzymały
-dane usuniętego konta do 180 dni, choć PRD mówiło o 30, bo po awarii muszę mieć z czego odtworzyć bazę; ten okres opiszę
-w polityce prywatności. Z rankingu refaktoryzacji wybrałem strażnika kontraktu, a nie przebudowę odświeżania sum, bo
-tylko ten dług przechodził dziś przez wszystkie bramki CI; parę 'mies.' i '/ mies.' zostawiłem poza nim, bo to dwa różne
-formaty, a nie kopia jednego tekstu.
+AI zmapowało kod, wskazało miejsca niezgodne z dokumentacją i zaproponowało kolejność napraw, ale o tym, jak ma działać produkt, decydowałem ja, ewentualne rozjazdy z PRD lub innymi fragmentami dokumentacji wychodziły na różnych etapach rozwoju aplikacji. Zaakceptowałem ryzyko, że przypomnienie o końcu triala przepadnie, jeśli serwer padnie tuż przed wysyłką, bo taka awaria jest rzadka - lepszy jeden zgubiony mail, niż duplikaty. Celowo zostawiłem wbrew sugestii przycisk „Usuń” przy każdej własnej kategorii, także takiej z subskrypcjami: backend i tak musi sprawdzić to przy usuwaniu, bo stan mógł się zmienić od otwarcia strony, a użytkownik dostaje jasny komunikat, dlaczego się nie udało. Zdecydowałem by kopie bazy trzymały dane usuniętego konta do 180 dni, choć PRD mówiło o 30, bo po awarii muszę mieć z czego odtworzyć bazę; ten okres zostanie opisany w polityce prywatności. Z rankingu refaktoryzacji wybrałem strażnika kontraktu, a nie przebudowę odświeżania sum - ten dług przechodził dziś przez wszystkie bramki CI; parę 'mies.' i '/ mies.' zostawiłem poza nim, bo to dwa różne formaty, a nie kopia jednego tekstu. Przy przeglądzie planu agent proponował zostawić poza strażnikiem progi procentowe, dla których backend nie miał nazwanych stałych; zdecydowałem, że backend je dostanie i użyje w walidacji, bo inaczej front miałby granice, których nikt nie pilnuje. Zażądałem też przypadku pół grosza „w dół”: przy regule „pół grosza w górę” taki nie istnieje, więc do wektorów trafił przypadek, w którym w dół poszłoby tylko błędne zaokrąglenie do parzystej.

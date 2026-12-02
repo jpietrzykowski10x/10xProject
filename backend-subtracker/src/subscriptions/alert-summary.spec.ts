@@ -246,6 +246,7 @@ describe('alertSummaryMail', () => {
   });
 
   // Oracle: BUDGET_ALERT_LABELS in frontend-subtracker/src/app/subscriptions/subscription-labels.ts.
+  // test/contract/alert-labels.contract.spec.ts pins the two copies together.
   it.each([
     [BudgetAlert.NEAR, 'Zbliżasz się do limitu'],
     [BudgetAlert.ALARM, 'Przekroczono próg alarmowy'],

@@ -1,7 +1,7 @@
 <!-- PLAN-REVIEW-REPORT -->
 # Plan Review: Strażnik kontraktu BE↔FE
 
-- **Plan**: context/changes/refactor-opportunities/plan.md
+- **Plan**: context/archive/2026-12-02-refactor-opportunities/plan.md
 - **Mode**: Deep
 - **Date**: 2026-12-02
 - **Verdict**: SOUND

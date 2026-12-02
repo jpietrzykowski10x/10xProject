@@ -1,16 +1,16 @@
 ---
 change_id: refactor-opportunities
 title: Ranking kandydatów do refaktoryzacji z długu przepływu budżetu
-status: plan_reviewed
+status: archived
 created: 2026-12-02
 updated: 2026-12-02
-archived_at: null
+archived_at: 2026-12-02T19:07:13Z
 ---
 
 ## Notes
 
 Intencja: mamy analizę tego repozytorium, która dokumentuje dług techniczny
-i ryzyka strukturalne: context/changes/subscription-budget-flow-analysis/research.md.
+i ryzyka strukturalne: context/archive/2026-12-02-subscription-budget-flow-analysis/research.md.
 Ta zmiana odpowiada na pytanie, które tamta analiza celowo zostawiła otwarte:
 KTÓRE z tych problemów warto naprawić, w jakim docelowym kształcie
 i w jakiej kolejności.

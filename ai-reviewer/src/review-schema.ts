@@ -8,14 +8,24 @@ import { z } from 'zod';
 const PROJECT_RULES = `Zasady projektu SubTracker (Angular 22 SSR + NestJS 12 + TypeORM, natywny ESM):
 - poprawność: kwoty liczone w groszach (liczby całkowite), daty jako dni YYYY-MM-DD w strefie Europe/Warsaw,
   odpowiedzi API bez zmian kontraktu bez zmiany typów po obu stronach (frontend i backend mają ręczne kopie typów);
+  tekst sortowany w SQL z COLLATE POLISH_COLLATION (produkcja ma C.UTF-8), unikalność bez względu na wielkość liter
+  przez kolumnę z kluczem (toNameKey), nie lower() w SQL; zadanie cykliczne jest idempotentne, nadrabia pominięte
+  uruchomienia i ma trwały znacznik wykonania w bazie;
 - idiomatyczność: bez typu any; importy względne w backendzie z rozszerzeniem .js; trasy po angielsku,
   teksty interfejsu po polsku; przyciski i pola tylko z tokenów motywu (--st-*, --mat-sys-*);
-  kod ogólny w shared/, logika domeny w module funkcji;
+  kod ogólny w shared/, logika domeny w module funkcji; nic nie jest pobierane z Google (fonty z @fontsource,
+  ikony jako inline SVG);
+- złożoność: nowy helper albo wzorzec tylko wtedy, gdy podobnego nie ma już w shared/ ani w module funkcji;
 - testy: logika biznesowa (sumy, alerty budżetu, cykl życia subskrypcji) ma test jednostkowy z granicami,
   nowa trasa API ma test e2e; zmiana encji TypeORM idzie z wygenerowaną migracją, a każdy klucz obcy ma indeks;
+  nowa strona z authGuard albo adminGuard trafia do GUARDED_ROUTES w e2e/http/render-modes.e2e-spec.ts;
+- dokumentacja: komentarze w kodzie po angielsku, krótkie, wyjaśniają „dlaczego”;
 - bezpieczeństwo: zapytania SQL tylko z parametrami, dane konta zawsze filtrowane po user_id z sesji,
   sekrety nigdy w kodzie ani w logach, logi bez treści zapytań i adresów e-mail (tylko kody i uuid);
-  odmowy oznaczane withDenial, nie logowane ręcznie.`;
+  odmowy oznaczane withDenial, nie logowane ręcznie; nowy endpoint ma właściwy guard (sesja, rola, ranga
+  admina), id z adresu przez uuidParam(), zmiana stanu z ochroną CSRF; żadnej prawdziwej domeny produkcyjnej
+  w kodzie, testach ani dokumentach (tylko tokeny w rodzaju <frontend-domain>); mail do użytkownika wyłącznie
+  przez MailService.sendToUser, który sprawdza aktywne konto.`;
 
 export const SYSTEM_PROMPT = `Jesteś precyzyjnym, konstruktywnym recenzentem kodu oceniającym pull request.
 Oceń podany diff w sześciu kryteriach w skali 1-10 (1 = poważne braki, 10 = wzorowo):

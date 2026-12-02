@@ -98,21 +98,24 @@ export function activeAlerts(totals: CostTotalsResponse): AlertSummaryItem[] {
 }
 
 // The words of a limit state, a copy of BUDGET_ALERT_LABELS in the frontend
-// (subscriptions/subscription-labels.ts) kept in step by hand, so the mail says what the dashboard
-// shows; the unit test pins this copy only.
-const BUDGET_ALERT_LABELS: Record<LimitAlertItem['alert'], string> = {
+// (subscriptions/subscription-labels.ts), so the mail says what the dashboard shows; pinned to the
+// frontend copy by backend-subtracker/test/contract/alert-labels.contract.spec.ts.
+export const BUDGET_ALERT_LABELS: Record<LimitAlertItem['alert'], string> = {
   [BudgetAlert.NEAR]: 'Zbliżasz się do limitu',
   [BudgetAlert.ALARM]: 'Przekroczono próg alarmowy',
   [BudgetAlert.REACHED]: 'Wykorzystano limit',
   [BudgetAlert.EXCEEDED]: 'Przekroczono limit',
 };
 
-// As duplicateWarningNote in the frontend: "Osiągnięto próg: 3 z 3", "Przekroczono próg: 4 z 3".
-const DUPLICATE_WARNING_LABELS: Record<DuplicateAlertItem['warning'], string> =
-  {
-    [DuplicateWarning.REACHED]: 'Osiągnięto próg',
-    [DuplicateWarning.EXCEEDED]: 'Przekroczono próg',
-  };
+// As duplicateWarningNote in the frontend: "Osiągnięto próg: 3 z 3", "Przekroczono próg: 4 z 3";
+// pinned to the frontend copy by backend-subtracker/test/contract/alert-labels.contract.spec.ts.
+export const DUPLICATE_WARNING_LABELS: Record<
+  DuplicateAlertItem['warning'],
+  string
+> = {
+  [DuplicateWarning.REACHED]: 'Osiągnięto próg',
+  [DuplicateWarning.EXCEEDED]: 'Przekroczono próg',
+};
 
 const OVERALL_LIMIT_LABEL = 'Limit całościowy';
 

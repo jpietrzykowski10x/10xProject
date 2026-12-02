@@ -1,3 +1,4 @@
+import { MONTHLY_AMOUNT_VECTORS } from './monthly-amount.vectors';
 import { monthlyAmount } from './subscription-amounts';
 
 // The oracle is the rounding rule from test-plan.md §2 (risk #4): a yearly amount in grosze is
@@ -34,6 +35,15 @@ describe('monthlyAmount', () => {
   it.each(['12.99', '0.00', '99999.99'])('keeps a monthly %j unchanged', (amount) => {
     expect(monthlyAmount(amount, 'monthly')).toBe(amount);
   });
+
+  // The boundary cases shared with the backend's contract spec; the hand arithmetic is in the
+  // vectors file.
+  it.each(MONTHLY_AMOUNT_VECTORS)(
+    'turns $amount ($cycle) into $monthly a month (shared vector)',
+    ({ amount, cycle, monthly }) => {
+      expect(monthlyAmount(amount, cycle)).toBe(monthly);
+    },
+  );
 
   // The API always sends two decimals; anything else is shown as it came.
   it.each(['12.9', '12', 'abc', ''])('returns %j outside the API format unchanged', (amount) => {
