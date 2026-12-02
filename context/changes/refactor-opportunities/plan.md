@@ -378,10 +378,10 @@ Nie dotyczy (bez zmian bazy i kontraktu HTTP). Każda faza to osobny commit; cof
 
 #### Automated
 
-- [x] 4.1 Pełne testy backendu: `cd backend-subtracker && npm test` i `npm run lint`
-- [x] 4.2 Pełne testy frontu: `cd frontend-subtracker && npm run test:ci`
-- [x] 4.3 `grep -rn "kept in step by hand" backend-subtracker/src frontend-subtracker/src` zwraca 0 trafień
+- [x] 4.1 Pełne testy backendu: `cd backend-subtracker && npm test` i `npm run lint` — b14b55a
+- [x] 4.2 Pełne testy frontu: `cd frontend-subtracker && npm run test:ci` — b14b55a
+- [x] 4.3 `grep -rn "kept in step by hand" backend-subtracker/src frontend-subtracker/src` zwraca 0 trafień — b14b55a
 
 #### Manual
 
-- [x] 4.4 Wpis w `backend-patterns.md` i przepis w `test-plan.md` są zrozumiałe bez czytania tego planu
+- [x] 4.4 Wpis w `backend-patterns.md` i przepis w `test-plan.md` są zrozumiałe bez czytania tego planu — b14b55a
