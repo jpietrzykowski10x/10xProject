@@ -16,6 +16,7 @@ import type {
   BudgetAlert,
   CategoryCostTotal,
   CostTotals,
+  DuplicateWarning,
   LimitForecast,
   PaymentMethod,
   Subscription,
@@ -172,17 +173,19 @@ export function subscriptionCountLabel(count: number): string {
   return `${count} ${polishPlural(count, SUBSCRIPTION_FORMS)}`;
 }
 
+// S-07: the state of a category's duplicate warning in words; the alert summary mail says the same.
+export const DUPLICATE_WARNING_LABELS: Record<Exclude<DuplicateWarning, 'none'>, string> = {
+  reached: 'Osiągnięto próg',
+  exceeded: 'Przekroczono próg',
+};
+
 // The description of a category's duplicate warning (S-07): "Osiągnięto próg: 2 z 2",
 // "Przekroczono próg: 3 z 2"; null without a warning.
 export function duplicateWarningNote(item: CategoryCostTotal): string | null {
-  switch (item.duplicateWarning) {
-    case 'reached':
-      return `Osiągnięto próg: ${item.subscriptionCount} z ${item.duplicateThreshold}`;
-    case 'exceeded':
-      return `Przekroczono próg: ${item.subscriptionCount} z ${item.duplicateThreshold}`;
-    default:
-      return null;
-  }
+  const warning = item.duplicateWarning;
+  return warning === 'none'
+    ? null
+    : `${DUPLICATE_WARNING_LABELS[warning]}: ${item.subscriptionCount} z ${item.duplicateThreshold}`;
 }
 
 const EXCEEDED_FORMS = {
