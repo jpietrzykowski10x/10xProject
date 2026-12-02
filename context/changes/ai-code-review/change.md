@@ -1,7 +1,7 @@
 ---
 change_id: ai-code-review
 title: Agent AI do przeglądu PR-ów w CI (10xChampion, M5L2–M5L3)
-status: implementing
+status: impl_reviewed
 created: 2026-12-02
 updated: 2026-12-02
 archived_at: null
