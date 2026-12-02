@@ -5,11 +5,12 @@ git_commit: 6bc930b
 branch: chore/architect-artifacts
 repository: 10xProject (SubTracker)
 topic: "Zapis subskrypcji → sumy kosztów i alerty budżetu → odświeżenie sum na froncie"
-tags: [research, deep-focus, m4l3, subscriptions, budget, cost-totals, frontend-store]
+tags: [research, deep-focus, m4l3, subscriptions, budget, cost-totals, frontend-store, verified]
 status: complete
 last_updated: 2026-12-02
 last_updated_by: Claude (Opus 5.5)
-last_updated_note: "Pierwsza wersja z trzech podagentów (trace, luki w testach, zasięg zmian). Twierdzenia strukturalne sprawdzone grepem; sprawdzenie ast-grepem czeka (sekcja Weryfikacja)."
+last_updated_note: "Twierdzenia strukturalne zweryfikowane ast-grepem 0.51.3 (zera potwierdzone grepem) na commicie 0c894fc; korekty w miejscu ze śladem „(raport: …)”."
+verified_at_commit: 0c894fc
 ---
 
 # Research: zapis subskrypcji → sumy kosztów i alerty budżetu → odświeżenie sum na froncie
@@ -129,7 +130,7 @@ Każda pozycja: rodzaj ryzyka, dowód, czy łapie to CI (dług „tani”) czy n
 
 | # | Ryzyko | Rodzaj | Dowód | Łapie CI? |
 |---|---|---|---|---|
-| TD-1 | **Etykiety stanów alertu w trzech kopiach**: mail S-21 i FE | connascence of meaning, między aplikacjami | `BE/subscriptions/alert-summary.ts:100-114` („kept in step by hand”), `FE/subscriptions/subscription-labels.ts:175-182,215-224`; współzmiana po change-id: 0 wspólnych zmian | **Nie** — test przypina tylko kopię BE; rozjazd = mail mówi co innego niż `/dashboard` |
+| TD-1 | **Etykiety stanów alertu w dwóch kopiach w kodzie (raport: trzech; dashboard woła funkcję FE, trzecie miejsce to testy)**: mail S-21 i FE | connascence of meaning, między aplikacjami | `BE/subscriptions/alert-summary.ts:100-114` („kept in step by hand”), `FE/subscriptions/subscription-labels.ts:175-182,215-224`; współzmiana po change-id: 0 wspólnych zmian | **Nie** — test przypina tylko kopię BE; rozjazd = mail mówi co innego niż `/dashboard` |
 | TD-2 | **Typy kontraktu zduplikowane ręcznie** (enum `BudgetAlert`/`DuplicateWarning` BE vs unia FE, stałe progów, `CostTotalsResponse`) | connascence of name/type | BE `subscription.types.ts`, `budget-alert.ts:5-20`, `duplicate-warning.ts:4-6`; FE `subscription.types.ts:13,21,41-47,157`, `budget/budget.types.ts:7-15`; `subscription.types` BE i FE zmieniały się razem w 7 z 7 change'y | **Częściowo** — `Record<BudgetAlert,…>` na FE wymusza kompletność tylko względem unii FE; brak wpisu po stronie BE wyłapią testy e2e, nie kompilator |
 | TD-3 | **Algorytm kwoty miesięcznej i groszy w dwóch kopiach** | connascence of algorithm | `BE/subscriptions/cost-totals.ts:30-32` („the same rule as the frontend's monthlyAmount”), `FE/subscriptions/subscription-amounts.ts:7`; `toGrosze` FE zwraca `null`, BE rzuca (`FE/shared/grosze.ts:6`, `BE/shared/money/grosze.ts:6`); udział w limicie liczony też na FE (`FE/subscriptions/budget-alert.ts:68`) | **Nie** — obie strony mają własne testy na własnej kopii |
 | TD-4 | **Unieważnianie sum jako konwencja**: 8 ręcznych `refresh()` na 2 stronach, 4 `clear()` w modułach przekrojowych (auth, layout, account) | kruche sprzężenie FE; domena wstrzyknięta do warstwy auth | lista w Summary; `session-expired.interceptor.ts:25`, `app-shell.ts:61`, `account.ts:133`, `delete-account-dialog.ts:125` | **Częściowo** — testy komponentów sprawdzają GET totals dla edycji, usunięcia, cancel, resume i `/budget`; nie dla dodania (TG-2) |
@@ -234,11 +235,24 @@ Playwright obejmują każdy stan alertu (widać 2 specy budżetowe).
 
 ## Weryfikacja twierdzeń strukturalnych
 
-Twierdzenia liczbowe potwierdzono grepem (2026-12-02): 8× `totals.refresh()`, 2× `load()`, 4× `clear()` w FE
-poza specami; 3 pliki z `COUNTED_STATUSES`; komentarze o ręcznej kopii. **Sprawdzenie ast-grepem (krok 3 M4L3,
-prompt `.claude/prompts/m4l3-2-ast-grep-verification.md`) czeka**: pobranie `@ast-grep/cli` przez `npx` wymaga
-zgody właściciela. Po uruchomieniu wynik trafi tu jako tabela „twierdzenie → potwierdzone / doprecyzowane /
-obalone”.
+Krok 3 M4L3 (prompt `.claude/prompts/m4l3-2-ast-grep-verification.md`), 2026-12-02, ast-grep 0.51.3 przez
+`npx -p @ast-grep/cli@0.51.3 ast-grep`, na commicie 0c894fc. Pliki `*.spec.ts` odfiltrowane. Każde zero sprawdzone
+grepem.
+
+| Twierdzenie | Werdykt | Dowód | Metoda |
+|---|---|---|---|
+| 8 wywołań `refresh()` sum na 2 stronach | **potwierdzone** | `subscriptions.ts:414,428,437,467,540`, `budget.ts:487,518,557` | `$S.totals.refresh()` |
+| 7 z 8 `refresh()` następuje po zapisie | **doprecyzowane** | `subscriptions.ts:414` to `retry()` po błędzie odczytu (`:410-415`), pozostałe 7 po zapisie | odczyt kontekstu trafienia |
+| 2 wywołania `load()` | **potwierdzone** | `app-shell.ts:53`, `dashboard.ts:71` | `$S.totals.load()` |
+| 4 wywołania `clear()` w 4 plikach spoza domeny | **potwierdzone** | `app-shell.ts:61`, `account.ts:133`, `delete-account-dialog.ts:125` (`$S.totals.clear()`), `session-expired.interceptor.ts:25` (`totals.clear()` bez `this`) | dwa wzorce |
+| `CostTotalsStore` wstrzykiwany w 8 plikach, w tym auth i layout | **potwierdzone** | `session-expired.interceptor.ts:17`, `app-shell.ts:33`, `cost-totals.ts:41`, `dashboard.ts:34`, `subscriptions.ts:120`, `delete-account-dialog.ts:83`, `budget.ts:299`, `account.ts:44` | `inject(CostTotalsStore)` |
+| `SubscriptionsService.totals()` ma 3 wywołujących | **potwierdzone** | `subscriptions.controller.ts:47`, `admin-users.service.ts:154`, `alert-summary.service.ts:163` | `$S.totals($$$A)` |
+| `COUNTED_STATUSES` zdefiniowane w 1 miejscu, używane w 2 plikach | **potwierdzone** | def. `cost-totals.ts:24`; użycia `subscriptions.service.ts:180,212`, `budget-forecast.ts:72` | `COUNTED_STATUSES` |
+| Jeden DTO dla POST i PUT | **potwierdzone** | `subscriptions.controller.ts:65,75` | pierwszy wzorzec `@Body() $B: CreateSubscriptionDto` dał 0 (parametr z dekoratorem); grep: 2; wzorzec klasy z `--selector required_parameter`: 2 |
+| Tylko zapis budżetu w transakcji, zapisy subskrypcji bez | **doprecyzowane** | `transaction(` w `subscriptions.service.ts`: 0; w module: `budget.service.ts:154` oraz `categories.service.ts:89,157` (tworzenie i usuwanie kategorii, poza tym przepływem) | `$X.transaction($$$A)` + grep -c |
+| Etykiety alertów w kopiach BE i FE | **doprecyzowane** | 2 definicje w kodzie: `alert-summary.ts:103` (BE, bez eksportu), `subscription-labels.ts:215` (FE) | pierwszy wzorzec `const … = $V` dał 0 (pominął typowaną deklarację); grep: 2; wzorzec `const BUDGET_ALERT_LABELS: $T = $V`: BE 1 |
+| Reguła kwoty miesięcznej w 2 kopiach | **potwierdzone** | `cost-totals.ts:33`, `subscription-amounts.ts:12` | `Math.round($X / 12)` |
+| 39 plików FE importuje `subscription.types` (raport: 46) | **potwierdzone po korekcie** | 39 plików | `import $$$I from '$P'` z filtrem ścieżki |
 
 ## Architecture Insights
 

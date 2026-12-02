@@ -1,7 +1,7 @@
 # Raport architektoniczny — moduł 4 (10xArchitect)
 
 > **SZKIC 2026-12-02.** Sekcje 1–3 i 5 są zbudowane z artefaktów. Sekcja 4 czeka na `plan.md` z `/10x-plan
-> refactor-opportunities` (decyzja właściciela), sekcja 6 na tekst właściciela. Weryfikacja ast-grepem (L3, L4) czeka.
+> refactor-opportunities` (decyzja właściciela), sekcja 6 na tekst właściciela. Weryfikacja ast-grepem (L3, L4) zrobiona.
 
 ## 1. Opisany projekt
 
@@ -38,7 +38,7 @@ są zapisywane** — `costTotals` liczy je przy każdym `GET /subscriptions/tota
 front sam woła `CostTotalsStore.refresh()` (8 wywołań na 2 stronach).
 
 **Technical debt (najważniejsze):**
-- **Etykiety stanów alertu w ręcznych kopiach BE (mail S-21) i FE** — connascence of meaning między aplikacjami, 0
+- **Etykiety stanów alertu w dwóch ręcznych kopiach: BE (mail S-21) i FE** — connascence of meaning między aplikacjami, 0
   wspólnych zmian, żaden test nie łączy kopii; rozjazd przejdzie przez wszystkie bramki CI.
 - **Kontrakt typów BE/FE kopiowany ręcznie** — `subscription.types` BE i FE zmieniały się razem w 7 z 7 change'y;
   `Record<>` chroni kompletność tylko względem własnej unii.
@@ -46,8 +46,10 @@ front sam woła `CostTotalsStore.refresh()` (8 wywołań na 2 stronach).
   brakujące wywołania znalazły dopiero przeglądy.
 - **Luka testowa:** żaden test w przeglądarce nie sprawdza, że sumy w powłoce zmieniają się po zapisie.
 
-Twierdzenia liczbowe sprawdzone grepem (8× `refresh()`, 4× `clear()`, 3 pliki z `COUNTED_STATUSES`); **ast-grep:
-do uzupełnienia**.
+**Weryfikacja ast-grepem** (0.51.3, zera potwierdzone grepem): potwierdzone 8× `refresh()` sum (7 po zapisie, jedno
+to retry odczytu), 4× `clear()`, `CostTotalsStore` w 8 plikach, 3 wywołujących `totals()`, 2 kopie reguły
+`Math.round(grosze / 12)`; doprecyzowane: etykiety alertów są w 2 kopiach w kodzie (nie 3), a „tylko budżet w
+transakcji” dotyczy przepływu — moduł ma też 2 transakcje kategorii.
 
 ## 4. Plan refaktoryzacji (L4)
 

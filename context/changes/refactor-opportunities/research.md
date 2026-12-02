@@ -5,11 +5,12 @@ git_commit: 4cd6fe8
 branch: chore/architect-artifacts
 repository: 10xProject (SubTracker)
 topic: "Które problemy z długu przepływu budżetu warto naprawić, w jakim kształcie i kolejności"
-tags: [research, refactor-opportunities, m4l4, subscriptions, budget, contract, cost-totals-store]
+tags: [research, refactor-opportunities, m4l4, subscriptions, budget, contract, cost-totals-store, verified]
 status: complete
 last_updated: 2026-12-02
 last_updated_by: Claude (Opus 5.5)
-last_updated_note: "Eksploracja trzema podagentami (obecny kształt, intencjonalność z historii, wykonalność migracji). Bez zmian w kodzie i bez decyzji; weryfikacja ast-grepem czeka."
+last_updated_note: "Twierdzenia, na których stoi ranking, zweryfikowane ast-grepem 0.51.3 (prompt m4l4-3) na commicie 0c894fc; ranking i werdykty intencjonalności bez zmian."
+verified_at_commit: 0c894fc
 ---
 
 # Research: refactor opportunities z długu przepływu budżetu
@@ -78,7 +79,7 @@ prettier). Testy charakteryzujące: nie są potrzebne — sam spec zgodności mu
 stringów (`:4,6,9,13,21`), te same stałe `:41-47`, interfejsy pod innymi nazwami; `budget/budget.types.ts:7-15`
 **[E]**. Brak kroku porównującego: tsconfig FE bez `paths` do BE, brak OpenAPI/swaggera, `ci.yml` bez kontroli
 kontraktu **[E]**. Importujący: 39 plików FE importuje `subscription.types`, 40 razem z `budget.types` (raport
-wejściowy: 46) **[E]**. `Record<Union,…>` w FE w 10 miejscach, w BE w 3 — chroni tylko względem własnej unii; nowa
+wejściowy: 46) **[E]**. `Record<Union,…>` na typach kontraktu w FE w 10 miejscach, w BE w 5 (raport: 3) — chroni tylko względem własnej unii; nowa
 wartość w BE bez zmiany unii FE przejdzie kompilację **[I]**.
 
 **Intencjonalność: brak monorepo — świadome (wysoka); ręczna kopia typów — skutek uboczny, nigdy osobno
@@ -234,12 +235,28 @@ Koszt **S** (1–2 pliki, ~15 linii), ryzyko **niskie**. Dług tani — CI już 
 - **K5 dwie drogi zmiany statusu** — przeprojektowanie pojęć biznesowych (FR-005, Q-07); osobny plan w
   `context/domain/02-invariant-aggregate-refactor.md`.
 
-## Weryfikacja twierdzeń
+## Weryfikacja twierdzeń (ast-grep)
 
-Grep (2026-12-02): 8× `totals.refresh()`, 2× `load()`, 4× `clear()` w FE poza specami; 39 importujących
-`subscription.types` w FE (raport wejściowy: 46); testy kolejności w BE `cost-totals.spec.ts:196,220` (raport
-wejściowy: 308,332). **Sprawdzenie ast-grepem (prompt `.claude/prompts/m4l4-3-ranking-ast-grep-verification.md`)
-czeka** na zgodę właściciela na pobranie `@ast-grep/cli`.
+Prompt `.claude/prompts/m4l4-3-ranking-ast-grep-verification.md`, 2026-12-02, ast-grep 0.51.3
+(`npx -p @ast-grep/cli@0.51.3 ast-grep`), commit 0c894fc, bez `*.spec.ts`. Każde zero sprawdzone grepem.
+
+| Twierdzenie | Werdykt | Dowód (plik:linia) | Metoda |
+|---|---|---|---|
+| K4: 8 ręcznych `refresh()`, 7 z nich po zapisie | **potwierdzone** | `subscriptions.ts:414` (retry odczytu, `:410-415`), `:428,437,467,540`; `budget.ts:487,518,557` | `$S.totals.refresh()` + kontekst |
+| K4: 4 `clear()` w auth, layout, account, dialogu | **potwierdzone** | `session-expired.interceptor.ts:25`, `app-shell.ts:61`, `account.ts:133`, `delete-account-dialog.ts:125` | `$S.totals.clear()`, `totals.clear()` |
+| K4: `CostTotalsStore` zna 8 plików produkcyjnych | **potwierdzone** | lista w research L3, sekcja Weryfikacja | `inject(CostTotalsStore)` |
+| K4: `AuthService` zeruje użytkownika w `logout` i `deleteAccount`, interceptor nie | **potwierdzone** | `auth.service.ts:51,59`; w `auth/` 2 trafienia, w interceptorze 0 | `$S.user.set(null)` |
+| K1: mapy etykiet BE nie są eksportowane (prerekwizyt kroku 1) | **potwierdzone** | `alert-summary.ts` eksportuje tylko `:24` `ALERT_SUMMARY_RETRY_DAYS` i `:202` `ALERT_SUMMARY_ALL_FAILED`; `BUDGET_ALERT_LABELS :103` i `DUPLICATE_WARNING_LABELS :111` są `const` modułu | `export const $N = $V` |
+| K2: `Record<Union,…>` na typach kontraktu — FE 10 | **potwierdzone** | `budget-alert.ts:13`; `subscription-labels.ts:26,34,52,58,64,69,79,215`; `subscription-list-query.ts:24` (`SEVERITY :21` jest na typie tylko FE, poza liczbą) | `Record<$U, $V>` dał 0 (wzorzec typu bez kontekstu); grep: 11 trafień; `const $N: Record<$U, $V> = $X`: 17 w FE, z czego 10 na typach kontraktu |
+| K2: to samo w BE — 3 | **doprecyzowane: 5** (raport: 3) | `subscription-order.ts:9`, `subscription-lifecycle.ts:29`, `trial-reminder.ts:41`, oraz `alert-summary.ts:103,111` (klucze z typów BE) | `const $N: Record<$U, $V> = $X` (8 w BE, 5 w `subscriptions/`) + grep |
+| K2: 39 plików FE importuje `subscription.types` (raport wejściowy: 46) | **potwierdzone po korekcie** | 39 plików | `import $$$I from '$P'` z filtrem ścieżki |
+| K3: reguła kwoty miesięcznej w 2 kopiach | **potwierdzone** | `cost-totals.ts:33`, `subscription-amounts.ts:12` | `Math.round($X / 12)` |
+| K6: jedno sortowanie sum po polskiej nazwie | **doprecyzowane** | `localeCompare(…, 'pl')` w 3 miejscach: `cost-totals.ts:114` (kolejność sum), `categories.service.ts:74` (lista kategorii), `trial-reminder.ts:79` (mail o trialu) — dla kontraktu sum jedno miejsce | `$A.localeCompare($B, 'pl')` |
+| K6: testy kolejności | **potwierdzone po korekcie** | `cost-totals.spec.ts:196,220` (raport wejściowy: 308,332) | grep `it(` |
+| Odrzucenie K2c / dokument 03: 70 plików produkcyjnych BE zna TypeORM | **potwierdzone** | 63 pliki z `typeorm`, 20 z `@nestjs/typeorm`, suma bez powtórzeń 70 | `import $$$I from 'typeorm'` / `'@nestjs/typeorm'` + grep |
+
+Żaden wynik nie podważa pozycji kandydatów w rankingu. Doprecyzowanie K2 (5 map w BE zamiast 3) zwiększa
+zasięg specu zgodności z pozycji 1 o dwie mapy etykiet maila — do decyzji na etapie planowania.
 
 ## Open Questions
 
