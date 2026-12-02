@@ -64,9 +64,7 @@ async function createPage(settings: AccountSettings | 'pending' = { alertSummary
 }
 
 function notificationsSwitch(pageLoader: HarnessLoader) {
-  return pageLoader.getHarness(
-    MatSlideToggleHarness.with({ label: 'Włącz powiadomienia mailowe' }),
-  );
+  return pageLoader.getHarness(MatSlideToggleHarness.with({ label: 'Powiadomienia mailowe' }));
 }
 
 const SERVER_ERROR = { status: 500, statusText: 'Internal Server Error' };
@@ -94,7 +92,7 @@ describe('Account notifications', () => {
     ).toEqual(['Powiadomienia', 'Usuń konto']);
     const hint = host.querySelector('#account-notifications-hint');
     expect(hint?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Raz w miesiącu, 1. dnia, wyślemy podsumowanie Twoich alertów limitów i duplikatów — tylko gdy jakieś są.',
+      'Raz w miesiącu, na początku miesiąca, wyślemy podsumowanie Twoich alertów limitów i duplikatów — tylko gdy jakieś są.',
     );
     expect(host.querySelector('button[role="switch"]')?.getAttribute('aria-describedby')).toContain(
       'account-notifications-hint',

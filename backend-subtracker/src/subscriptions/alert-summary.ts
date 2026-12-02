@@ -17,6 +17,18 @@ export function summaryMonth(today: string): string {
   return `${today.slice(0, 8)}01`;
 }
 
+// The last day of the month on which a failed summary is still retried: through the 7th the claim
+// is released after a failure, so the next run tries again; from the 8th the claim stays and the
+// account gets no summary that month (lost). Like the 7-day window of the trial reminder, it bounds
+// the operator alerts a lasting failure (a full mailbox, a broken lookup) gives to one week.
+export const ALERT_SUMMARY_RETRY_DAYS = 7;
+
+// Whether a summary that failed on `today` (YYYY-MM-DD in APP_TIME_ZONE) is released for a retry.
+export function retriesFailedSummary(today: string): boolean {
+  summaryMonth(today);
+  return Number(today.slice(8, 10)) <= ALERT_SUMMARY_RETRY_DAYS;
+}
+
 // A monthly limit in an alert state, with the monthly spend against it (API amounts, "130.00").
 export interface LimitAlertItem {
   alert: Exclude<BudgetAlert, BudgetAlert.NONE>;
@@ -85,8 +97,9 @@ export function activeAlerts(totals: CostTotalsResponse): AlertSummaryItem[] {
   return items;
 }
 
-// The words of a limit state, word for word as BUDGET_ALERT_LABELS in the frontend
-// (subscriptions/subscription-labels.ts), so the mail says what the dashboard shows.
+// The words of a limit state, a copy of BUDGET_ALERT_LABELS in the frontend
+// (subscriptions/subscription-labels.ts) kept in step by hand, so the mail says what the dashboard
+// shows; the unit test pins this copy only.
 const BUDGET_ALERT_LABELS: Record<LimitAlertItem['alert'], string> = {
   [BudgetAlert.NEAR]: 'Zbliżasz się do limitu',
   [BudgetAlert.ALARM]: 'Przekroczono próg alarmowy',
@@ -171,9 +184,10 @@ export function alertSummaryMail({
 
 // What one run did over the accounts due for the month: queued (read as due), mailed, handled
 // without a mail (no active alert, the mail turned off), skipped (the account was deleted or
-// blocked after the claim, or the server refused the address as nonexistent), failed (the claim was
-// released, so the next run tries again) and lost (the claim could not be released after a failure,
-// so the account gets no summary this month).
+// blocked after the claim, the latter released so an unblocked account gets it later, or the
+// server refused the address as nonexistent), failed (the claim was released, so the next run tries
+// again) and lost (a failure after the 7th, ALERT_SUMMARY_RETRY_DAYS,
+// or a claim that could not be released, so the account gets no summary this month).
 export interface AlertSummaryRunResult {
   usersQueued: number;
   usersMailed: number;

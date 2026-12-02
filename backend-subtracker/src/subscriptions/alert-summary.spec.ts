@@ -4,6 +4,7 @@ import {
   alertSummaryMail,
   alertSummaryReport,
   type AlertSummaryRunResult,
+  retriesFailedSummary,
   summaryMonth,
 } from './alert-summary.js';
 import { BudgetAlert } from './budget-alert.js';
@@ -60,6 +61,22 @@ describe('summaryMonth', () => {
   it('refuses anything that is not a day', () => {
     expect(() => summaryMonth('2026-12')).toThrow();
     expect(() => summaryMonth('2026-02-30')).toThrow();
+  });
+});
+
+describe('retriesFailedSummary', () => {
+  // Oracle: the rule "retried through the 7th day of the month".
+  it.each([
+    ['2026-12-01', true],
+    ['2026-12-07', true],
+    ['2026-12-08', false],
+    ['2026-12-31', false],
+  ])('on %s retries a failed summary: %s', (today, retried) => {
+    expect(retriesFailedSummary(today)).toBe(retried);
+  });
+
+  it('refuses anything that is not a day', () => {
+    expect(() => retriesFailedSummary('2026-12')).toThrow();
   });
 });
 

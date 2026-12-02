@@ -3,6 +3,7 @@ import { AuthCleanupScheduler } from '../../src/auth/auth-cleanup.scheduler.js';
 import { WatchdogLivenessScheduler } from '../../src/health/watchdog-liveness.scheduler.js';
 import { JOB_NAMES } from '../../src/jobs/job-run.types.js';
 import { MailService } from '../../src/mail/services/mail.service.js';
+import { AlertSummaryScheduler } from '../../src/subscriptions/alert-summary.scheduler.js';
 import { SubscriptionLifecycleService } from '../../src/subscriptions/services/subscription-lifecycle.service.js';
 import { SubscriptionLifecycleScheduler } from '../../src/subscriptions/subscription-lifecycle.scheduler.js';
 import { TrialReminderScheduler } from '../../src/subscriptions/trial-reminder.scheduler.js';
@@ -37,13 +38,15 @@ describe('Health — job state (e2e)', () => {
     ((await http().get('/health').expect(200)).body as { jobs: unknown }).jobs;
 
   beforeAll(async () => {
-    // start() awaits the startup runs of the lifecycle job, the cleanup and the watchdog check, and waits for the
-    // background startup run of the trial reminders: each job has a fresh finished run. A cron
-    // run of each job as well, so an old cron row of an earlier local run cannot make a job stale.
+    // start() awaits the startup runs of the lifecycle job, the cleanup and the watchdog check, and
+    // waits for the background startup runs of the trial reminders and the alert summary: each job
+    // has a fresh finished run. A cron run of each job as well, so an old cron row of an earlier
+    // local run cannot make a job stale.
     await e2e.start();
     await e2e.app.get(SubscriptionLifecycleScheduler).daily();
     await e2e.app.get(AuthCleanupScheduler).daily();
     await e2e.app.get(TrialReminderScheduler).daily();
+    await e2e.app.get(AlertSummaryScheduler).daily();
     await e2e.app.get(WatchdogLivenessScheduler).periodic();
   });
 

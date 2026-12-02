@@ -22,7 +22,7 @@ test.afterAll(async () => {
 });
 
 function notificationsSwitch(page: Page) {
-  return page.getByRole('switch', { name: 'Włącz powiadomienia mailowe', exact: true });
+  return page.getByRole('switch', { name: 'Powiadomienia mailowe', exact: true });
 }
 
 // Clicks the switch and waits for its PUT, which must succeed with the clicked value.
@@ -88,7 +88,9 @@ for (const width of [390, 900, 1400]) {
     const panelBox = await notifications.boundingBox();
     const deletionBox = await deletion.boundingBox();
     const switchBox = await notificationsSwitch(page).boundingBox();
-    const hintBox = await notifications.getByText('Raz w miesiącu, 1. dnia').boundingBox();
+    const hintBox = await notifications
+      .getByText('Raz w miesiącu, na początku miesiąca')
+      .boundingBox();
     expect(panelBox).not.toBeNull();
     expect(deletionBox).not.toBeNull();
     expect(switchBox).not.toBeNull();

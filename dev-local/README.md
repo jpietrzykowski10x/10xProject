@@ -55,6 +55,8 @@ Użycie ciasteczka: w Chrome DevTools na `http://localhost:4200` uruchom wypisan
 
 **Przypomnienia o trialu po testach e2e.** Każde `npm run test:e2e` (i `npm run e2e` we frontendzie, z transportem konsolowym) startuje API z udawanym transportem poczty, a jego startowy przebieg przypomnień obejmuje całą `subtracker-db-dev`: triale Twojego konta kończące się w ciągu 7 dni dostają `subscription.trial_reminder_sent_for`, choć żaden mail nie wyszedł. Żeby potem ręcznie sprawdzić przypomnienia, dodaj trial jeszcze raz albo zmień datę końca w formularzu edycji (nowa data uzbraja przypomnienie ponownie), a potem zrestartuj `npm run start:dev`.
 
+**Miesięczne podsumowanie alertów po testach e2e.** Każde `npm run test:e2e` i `npm run e2e` we frontendzie uruchamia też miesięczny job podsumowania alertów na `subtracker-db-dev` (z udawanym albo konsolowym transportem), więc lokalne konta dostają `alert_summary_sent_for` na bieżący miesiąc i wiersz `mail` ze statusem `SENT`, choć nic nie zostało dostarczone. Żeby ręcznie sprawdzić podsumowanie, zdejmij znacznik swojego konta (`UPDATE "user" SET alert_summary_sent_for = NULL WHERE email = '<twój adres>'`) i zrestartuj `npm run start:dev`.
+
 ### Zasady dodawania skryptu
 
 - Żadnych haseł, tokenów, nazw hostów, adresów IP, domen ani danych osobowych (adresy e-mail, prawdziwe nazwiska) w plikach. Połączenie bierzemy z `.env`; konto to argument albo `DEV_USER_EMAIL`.
@@ -113,6 +115,8 @@ node --env-file=.env ../dev-local/test-session.mjs cleanup
 To use the cookie: in Chrome DevTools on `http://localhost:4200` run the printed `document.cookie = …` line (type `allow pasting` first if Chrome blocks pasting), or add the cookie by hand in DevTools → Application → Cookies (`subtracker_session`, path `/`). Signing in with the real e-mail link also works — `seed` and `cleanup` do not need the browser's session.
 
 **Trial reminders after e2e tests.** Every `npm run test:e2e` (and `npm run e2e` in the frontend, with the console transport) starts the API with a fake mail transport, and its startup trial reminder run covers the whole `subtracker-db-dev`: trials of your own account that end within 7 days get `subscription.trial_reminder_sent_for` set although no mail went out. To check reminders by hand after running e2e tests, add the trial again, or move its end date in the edit form (a new end date re-arms the reminder), then restart `npm run start:dev`.
+
+**Monthly alert summary after e2e tests.** Every `npm run test:e2e` and frontend `npm run e2e` also runs the monthly alert summary job against `subtracker-db-dev` (with the fake or console transport), so local accounts get `alert_summary_sent_for` for the current month and a `mail` row with status `SENT` although nothing was delivered. To check the summary by hand, reset the marker of your account (`UPDATE "user" SET alert_summary_sent_for = NULL WHERE email = '<your address>'`) and restart `npm run start:dev`.
 
 ### Rules for adding a script
 

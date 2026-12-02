@@ -11,6 +11,8 @@ import {
 import { AlertSummaryScheduler } from '../../src/subscriptions/alert-summary.scheduler.js';
 import { summaryMonth } from '../../src/subscriptions/alert-summary.js';
 import { AlertSummaryService } from '../../src/subscriptions/services/alert-summary.service.js';
+import { SubscriptionsService } from '../../src/subscriptions/services/subscriptions.service.js';
+import type { CostTotalsResponse } from '../../src/subscriptions/subscription.types.js';
 import { User } from '../../src/users/entities/user.entity.js';
 import { createE2eApp, type SignedIn } from '../support/e2e-app.js';
 import {
@@ -34,7 +36,10 @@ describe('Subscriptions — monthly alert summary job (e2e)', () => {
   const today = calendarDayIn(APP_TIME_ZONE, new Date());
   const month = summaryMonth(today);
   const previousMonth = addMonthsClamped(month, -1);
-  // A day of the current month that may lie ahead of today; the run treats it as today.
+  // Days of the current month that may lie ahead of (or behind) today; the run treats each as
+  // today. A failed summary is retried through the 7th and lost from the 8th.
+  const seventh = `${month.slice(0, 8)}07`;
+  const eighth = `${month.slice(0, 8)}08`;
   const fifteenth = `${month.slice(0, 8)}15`;
 
   const sendDue = (day = today) =>
@@ -50,6 +55,29 @@ describe('Subscriptions — monthly alert summary job (e2e)', () => {
   const markerOf = async (account: SignedIn) =>
     (await repository(User).findOneByOrFail({ email: account.address }))
       .alertSummarySentFor;
+
+  // Hands the account's first totals() call of the run to `intercept` (which may call through with
+  // `proceed`); every other call goes through as is. Restore the returned spy afterwards.
+  async function interceptFirstTotals(
+    account: SignedIn,
+    intercept: (
+      proceed: () => Promise<CostTotalsResponse>,
+    ) => Promise<CostTotalsResponse>,
+  ) {
+    const { id } = await repository(User).findOneByOrFail({
+      email: account.address,
+    });
+    const service = e2e.app.get(SubscriptionsService);
+    const totals = service.totals.bind(service);
+    let intercepted = false;
+    return vi.spyOn(service, 'totals').mockImplementation((userId) => {
+      if (userId !== id || intercepted) {
+        return totals(userId);
+      }
+      intercepted = true;
+      return intercept(() => totals(userId));
+    });
+  }
 
   // created_at in the previous month, two days before the 1st whatever the time zone.
   const createdLastMonth = (account: SignedIn) =>
@@ -225,11 +253,11 @@ describe('Subscriptions — monthly alert summary job (e2e)', () => {
     expect(await markerOf(atMidnight)).toBeNull();
   });
 
-  it('releases the month when the mail fails and sends the summary on the next run', async () => {
+  it('releases the month when the mail fails through the 7th day and sends the summary on the next run', async () => {
     const failing = await accountWithAlert();
     failMailTo(failing.address, true);
 
-    const failedRun = await sendDue();
+    const failedRun = await sendDue(seventh);
 
     expect(failedRun.usersFailed).toBeGreaterThanOrEqual(1);
     expect(await markerOf(failing)).toBeNull();
@@ -247,6 +275,94 @@ describe('Subscriptions — monthly alert summary job (e2e)', () => {
 
     expect(mailTo(failing.address, from)).toHaveLength(1);
     expect(await markerOf(failing)).toBe(month);
+  });
+
+  it('keeps the month and loses the summary when the mail fails after the 7th day', async () => {
+    const failing = await accountWithAlert();
+    failMailTo(failing.address, true);
+
+    const failedRun = await sendDue(eighth);
+
+    expect(failedRun.usersLost).toBeGreaterThanOrEqual(1);
+    expect(await markerOf(failing)).toBe(month);
+    expect(
+      await repository(Mail).findBy({
+        recipient: failing.address,
+        type: MailType.ALERT_SUMMARY,
+      }),
+    ).toEqual([expect.objectContaining({ status: MailStatus.FAILED })]);
+
+    failMailTo(failing.address, false);
+    const from = sent.length;
+
+    await sendDue(eighth);
+
+    expect(mailTo(failing.address, from)).toEqual([]);
+    expect(await markerOf(failing)).toBe(month);
+  });
+
+  it('releases the month when reading the totals fails after the claim and sends the summary on the next run', async () => {
+    const account = await accountWithAlert();
+    const spy = await interceptFirstTotals(account, () =>
+      Promise.reject(new Error('totals failed')),
+    );
+    try {
+      const failedRun = await sendDue(seventh);
+
+      expect(failedRun.usersFailed).toBeGreaterThanOrEqual(1);
+      expect(await markerOf(account)).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+    const from = sent.length;
+
+    await sendDue(seventh);
+
+    expect(mailTo(account.address, from)).toHaveLength(1);
+    expect(await markerOf(account)).toBe(month);
+  });
+
+  it('releases the month of an account blocked after the claim, so it gets the summary once unblocked', async () => {
+    const account = await accountWithAlert();
+    const spy = await interceptFirstTotals(account, async (proceed) => {
+      await repository(User).update(
+        { email: account.address },
+        { isActive: false },
+      );
+      return proceed();
+    });
+    const from = sent.length;
+    try {
+      const run = await sendDue();
+
+      expect(run.usersSkipped).toBeGreaterThanOrEqual(1);
+      expect(mailTo(account.address, from)).toEqual([]);
+      expect(await markerOf(account)).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+    await repository(User).update(
+      { email: account.address },
+      { isActive: true },
+    );
+
+    await sendDue();
+
+    expect(mailTo(account.address, from)).toHaveLength(1);
+    expect(await markerOf(account)).toBe(month);
+  });
+
+  it('mails an account once when two runs overlap', async () => {
+    const first = await accountWithAlert();
+    const second = await accountWithAlert();
+    const from = sent.length;
+
+    await Promise.all([sendDue(), sendDue()]);
+
+    expect(mailTo(first.address, from)).toHaveLength(1);
+    expect(mailTo(second.address, from)).toHaveLength(1);
+    const recipients = fileMailFrom(from).map((message) => message.to);
+    expect(new Set(recipients).size).toBe(recipients.length);
   });
 
   // S-20: the account's thresholds apply in the mail as on the dashboard.

@@ -11,8 +11,10 @@ import { APP_TIME_ZONE } from '../../shared/date/calendar-day.js';
 import { User } from '../../users/entities/user.entity.js';
 import {
   activeAlerts,
+  ALERT_SUMMARY_RETRY_DAYS,
   alertSummaryMail,
   type AlertSummaryRunResult,
+  retriesFailedSummary,
   summaryMonth,
 } from '../alert-summary.js';
 import { SubscriptionsService } from './subscriptions.service.js';
@@ -55,10 +57,12 @@ function whereDue<T extends WhereExpressionBuilder>(
 
 // The monthly summary of active alerts (S-21, FR-015) over every account. Per account due for the
 // month: claim it (marker set to the month), then nothing when the mail is turned off or there is
-// no active alert (the account stays handled for the month), else one mail; the claim is released
-// when the mail did not go out, so the next run tries again. An address the server refused as
-// nonexistent, and an account deleted or blocked after the claim, keep the claim (a blocked account
-// is out of the queue anyway). A claim is a conditional UPDATE, so two overlapping runs never mail
+// no active alert (the account stays handled for the month), else one mail. When the mail did not
+// go out, the claim is released through the 7th day of the month (ALERT_SUMMARY_RETRY_DAYS), so the
+// next run tries again; from the 8th it stays and the summary is lost for the month, which bounds
+// the operator alerts of a lasting failure to one week. An account blocked after the claim is
+// released, so it gets the summary once unblocked; an address the server refused as nonexistent,
+// and an account deleted after the claim, keep the claim. A claim is a conditional UPDATE, so two overlapping runs never mail
 // an account twice for a month; a crash between the claim and the send loses only that account's
 // summary for the month.
 @Injectable()
@@ -96,7 +100,7 @@ export class AlertSummaryService {
     };
     for (const user of users) {
       try {
-        switch (await this.summarize(user.userId, month)) {
+        switch (await this.summarize(user.userId, today, month)) {
           case null:
             break;
           case 'mailed':
@@ -130,6 +134,7 @@ export class AlertSummaryService {
 
   private async summarize(
     userId: string,
+    today: string,
     month: string,
   ): Promise<UserSummary | null> {
     const claim = await inStep('reserve', () =>
@@ -169,9 +174,9 @@ export class AlertSummaryService {
         ),
       );
     } catch (error) {
-      // The account is claimed, so it is released like after a failed mail, or the summary is lost.
+      // The account is claimed, so it is handled like a failed mail.
       this.logStepFailure(userId, error);
-      return (await this.release(userId, month)) ? 'failed' : 'lost';
+      return this.afterFailure(userId, today, month);
     }
     switch (outcome) {
       case 'sent':
@@ -183,13 +188,31 @@ export class AlertSummaryService {
         );
         return 'skipped';
       case 'no_account':
-      case 'blocked':
-        // Deleted or blocked after the claim: the claim stays (such an account is out of the queue).
+        // Deleted after the claim: the claim goes with the account.
         return 'skipped';
+      case 'blocked':
+        // Blocked after the claim: released, so an unblocked account gets it later.
+        return (await this.release(userId, month)) ? 'skipped' : 'lost';
       case 'send_failed':
       case 'lookup_failed':
-        return (await this.release(userId, month)) ? 'failed' : 'lost';
+        return this.afterFailure(userId, today, month);
     }
+  }
+
+  // A claimed account whose summary did not go out: released for a retry through the 7th day of the
+  // month (failed), kept as handled from the 8th (lost), so a lasting failure stops alerting.
+  private async afterFailure(
+    userId: string,
+    today: string,
+    month: string,
+  ): Promise<UserSummary> {
+    if (!retriesFailedSummary(today)) {
+      this.logger.error(
+        `Alert summary for user ${userId} not retried after day ${ALERT_SUMMARY_RETRY_DAYS} of the month; the summary for ${month} is lost`,
+      );
+      return 'lost';
+    }
+    return (await this.release(userId, month)) ? 'failed' : 'lost';
   }
 
   // The user's id, the step and the code only: no address and no query parameters.
