@@ -16,6 +16,7 @@ Dwie niezależne aplikacje, bez wspólnego `package.json` w katalogu głównym: 
 | `backend-subtracker/` | NestJS 12, TypeORM, PostgreSQL | 3000 |
 | `deploy/mydevil/` | skrypty serwera MyDevil (deploy, restart, rollback) | — |
 | `dev-local/` | pomocnicze skrypty do ręcznych testów lokalnie | — |
+| `ai-reviewer/` | agent AI do przeglądu PR-ów (AI SDK 7 + OpenRouter), uruchamiany przez `.github/workflows/ai-review.yml`; opis w [`ai-reviewer/README.md`](ai-reviewer/README.md) | — |
 | `context/` | PRD, roadmapa, plany zmian, wzorce i plan testów | — |
 
 ### Wymagania
@@ -214,6 +215,7 @@ Two independent apps with no shared `package.json` in the root: run every `npm` 
 | `backend-subtracker/` | NestJS 12, TypeORM, PostgreSQL | 3000 |
 | `deploy/mydevil/` | MyDevil server scripts (deploy, restart, rollback) | — |
 | `dev-local/` | helper scripts for manual local testing | — |
+| `ai-reviewer/` | AI pull request review agent (AI SDK 7 + OpenRouter), run by `.github/workflows/ai-review.yml`; see [`ai-reviewer/README.md`](ai-reviewer/README.md) | — |
 | `context/` | PRD, roadmap, change plans, patterns and the test plan | — |
 
 ### Requirements
