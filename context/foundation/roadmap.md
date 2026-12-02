@@ -3,7 +3,7 @@ project: SubTracker
 version: 3
 status: draft
 created: 2026-10-16
-updated: 2026-12-01
+updated: 2026-12-02
 prd_version: 2
 main_goal: quality
 top_blocker: time
@@ -48,7 +48,7 @@ Osoby korzystające z wielu subskrypcji i wielu kart tracą kontrolę nad cyklic
 | ---- | ------------------------------------ | ------------------------------------------------------------------------------------------------------ | ------------- | -------- | -------- |
 | S-19 | budget-forecast-before-add           | zobaczyć przed zapisem nowej subskrypcji, czy przekroczy limit całościowy albo kategorii, i o ile      | —             | FR-012   | done |
 | S-20 | configurable-budget-alert-thresholds | ustawić własne progi alertu budżetowego zamiast stałych 80% i 100%                                     | —             | FR-017   | done |
-| S-21 | periodic-alert-summary-email         | dostawać okresowy e-mail, gdy któryś alert (duplikaty w kategorii, budżet) jest aktywny                | S-20          | FR-015   | proposed |
+| S-21 | periodic-alert-summary-email         | dostawać okresowy e-mail, gdy któryś alert (duplikaty w kategorii, budżet) jest aktywny                | S-20          | FR-015   | in-progress |
 | S-22 | password-sign-in                     | ustawić hasło i logować się e-mailem i hasłem obok magic linku                                         | —             | FR-003   | ready    |
 | S-23 | password-lockout-and-self-unlock     | po kilku nieudanych próbach hasła konto się blokuje, a właściciel odblokowuje je linkiem z maila       | S-22          | FR-003   | proposed |
 
@@ -116,7 +116,7 @@ Brak w M-3. Każda warstwa jest `present`; przechowywanie haseł wchodzi w pierw
 - **Unknowns:**
   - Częstotliwość (tygodniowo czy miesięcznie) i sposób rezygnacji (ustawienie na koncie czy link w mailu)? — Owner: user (przy `/10x-plan`). Block: no.
 - **Risk:** Po S-20, bo „aktywny alert” budżetu liczy się z progów użytkownika; nowy job cykliczny musi nadrabiać pominięte przebiegi i mieć trwały znacznik wysyłki (`lessons.md`), a każde powtarzanie liczyć najgorszy przypadek maili na dobę.
-- **Status:** proposed
+- **Status:** in-progress
 
 ### S-22: Logowanie e-mailem i hasłem
 

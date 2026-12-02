@@ -31,6 +31,15 @@ export class User {
   @Column({ name: 'privacy_policy_version', type: 'varchar', length: 20 })
   privacyPolicyVersion: string;
 
+  // The monthly summary of active alerts (S-21); on for every account until it turns it off.
+  @Column({ name: 'alert_summary_emails', type: 'boolean', default: true })
+  alertSummaryEmails: boolean;
+
+  // The first day of the month (YYYY-MM-01 in APP_TIME_ZONE) the summary job last handled this
+  // account for; null before its first month.
+  @Column({ name: 'alert_summary_sent_for', type: 'date', nullable: true })
+  alertSummarySentFor: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 
