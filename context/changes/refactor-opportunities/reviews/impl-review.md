@@ -1,7 +1,7 @@
 <!-- IMPL-REVIEW-REPORT -->
 # Implementation Review: Strażnik kontraktu BE↔FE
 
-- **Plan**: context/changes/refactor-opportunities/plan.md
+- **Plan**: context/archive/2026-12-02-refactor-opportunities/plan.md
 - **Scope**: Full plan
 - **Reviewed phases**: 1, 2, 3, 4
 - **Date**: 2026-12-02

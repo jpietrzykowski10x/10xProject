@@ -4,7 +4,7 @@
 
 Backend i frontend trzymają ręczne kopie kontraktu: etykiety stanów alertu (mail S-21 vs front), wartości unii i
 enumów oraz stałe, regułę kwoty miesięcznej. Żaden test nie łączy kopii, więc rozjazd przechodzi przez wszystkie bramki
-CI (TD-1, TD-2, TD-3 w `context/changes/subscription-budget-flow-analysis/research.md`). Plan dodaje **strażnika**:
+CI (TD-1, TD-2, TD-3 w `context/archive/2026-12-02-subscription-budget-flow-analysis/research.md`). Plan dodaje **strażnika**:
 specy zgodności w jobie `backend`, które czytają źródła frontu przez AST TypeScriptu i porównują je z wartościami
 backendu. Zachowanie aplikacji się nie zmienia; duplikacja zostaje (świadome decyzje projektu), ale przestaje być
 niepilnowana. To pozycja #1 rankingu z `research.md` tej zmiany, w zakresie K1 + K2a + K3.
@@ -325,8 +325,8 @@ Nie dotyczy (bez zmian bazy i kontraktu HTTP). Każda faza to osobny commit; cof
 
 ## References
 
-- Research: `context/changes/refactor-opportunities/research.md` (ranking, pozycja #1; weryfikacja ast-grepem)
-- Analiza przepływu: `context/changes/subscription-budget-flow-analysis/research.md` (TD-1, TD-2, TD-3)
+- Research: `context/archive/2026-12-02-refactor-opportunities/research.md` (ranking, pozycja #1; weryfikacja ast-grepem)
+- Analiza przepływu: `context/archive/2026-12-02-subscription-budget-flow-analysis/research.md` (TD-1, TD-2, TD-3)
 - Wzorzec czytania źródła drugiej aplikacji: `frontend-subtracker/e2e/support/accounts.ts:20-29`
 - Decyzja o ręcznej kopii w mailu: `context/archive/2026-12-01-periodic-alert-summary-email/plan.md:61`, `backend-patterns.md:238`
 

@@ -1,7 +1,7 @@
 # Strażnik kontraktu BE↔FE — Plan Brief
 
-> Full plan: `context/changes/refactor-opportunities/plan.md`
-> Research: `context/changes/refactor-opportunities/research.md`
+> Full plan: `context/archive/2026-12-02-refactor-opportunities/plan.md`
+> Research: `context/archive/2026-12-02-refactor-opportunities/research.md`
 
 ## What & Why
 

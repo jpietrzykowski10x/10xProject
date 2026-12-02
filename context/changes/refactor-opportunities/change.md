@@ -10,7 +10,7 @@ archived_at: null
 ## Notes
 
 Intencja: mamy analizę tego repozytorium, która dokumentuje dług techniczny
-i ryzyka strukturalne: context/changes/subscription-budget-flow-analysis/research.md.
+i ryzyka strukturalne: context/archive/2026-12-02-subscription-budget-flow-analysis/research.md.
 Ta zmiana odpowiada na pytanie, które tamta analiza celowo zostawiła otwarte:
 KTÓRE z tych problemów warto naprawić, w jakim docelowym kształcie
 i w jakiej kolejności.

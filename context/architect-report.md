@@ -10,7 +10,7 @@ osobistych subskrypcji z cyklem życia, sumami kosztów, budżetem z alertami i 
 SSR + Angular Material, NestJS 12 + TypeORM + PostgreSQL 16, natywny ESM, dwie niezależne aplikacje bez monorepo,
 wdrażane na MyDevil (FreeBSD). Skala: ok. 10 tygodni budowy przez jedną osobę z agentem, 378 commitów bez merge'y,
 ok. 100 PR-ów, 11 możliwości produktu. Artefakty: L2 `context/map/repo-map.md`, L3
-`context/changes/subscription-budget-flow-analysis/research.md`, L4 `context/changes/refactor-opportunities/
+`context/archive/2026-12-02-subscription-budget-flow-analysis/research.md`, L4 `context/archive/2026-12-02-refactor-opportunities/
 research.md` + `plan.md` (+ `reviews/plan-review.md`, `reviews/impl-review.md`), L5 `context/domain/` (`domain-distillation.md`, `glossary.md`,
 `02-invariant-aggregate-refactor.md`, `03-anti-corruption-layer.md`).
 
