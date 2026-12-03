@@ -201,6 +201,7 @@ odpowiednia faza wdrożenia zostanie dostarczona; wcześniej brzmi „TBD — se
   - `e2e/http/start-page.e2e-spec.ts` — strona startowa renderowana na serwerze: `no-store` w wariancie gościa i przekierowania, 302 dla sesji, stan transferu bez odpowiedzi sesji.
   - `e2e/http/render-modes.e2e-spec.ts` — trasy z guardem oddają jedną powłokę CSR; prerender tylko stron statycznych (wyrocznia: lista z §7, nie `app.routes.server.ts`). Nowa strona statyczna = świadomy dopisek do listy w teście.
   - `e2e/browser/guards.e2e-spec.ts` — przejścia guardów w przeglądarce, „API niedostępne” przez `page.route`.
+  - `e2e/browser/password-sign-in.e2e-spec.ts` — ustawienie hasła, logowanie nim i złe hasło; zmiana wylogowuje drugą przeglądarkę.
   - `e2e/http/ssr-errors.e2e-spec.ts` — błąd nawigacji na serwerze: 500, strona `/unavailable` i linia `ERROR` z własnego procesu SSR.
   - `e2e/browser/stale-chunk.e2e-spec.ts` — brakujący chunk: jedno przeładowanie, potem `/unavailable` bez pętli.
   - `e2e/browser/subscriptions-flow.e2e-spec.ts` — dodanie przez formularz → lista z API po przeładowaniu → wylogowanie → drugie konto w tej samej karcie (kotwica, potem „nie widać”).

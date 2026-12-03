@@ -520,9 +520,9 @@ Nowe kolumny są nullable albo mają wartość domyślną, więc obecne konta i 
 
 #### Automated
 
-- [x] 7.1 `npm run build:e2e` i `npm run e2e` przechodzą
-- [x] 7.2 `npm run test:ci` frontu oraz `npm run test:e2e` i `npm run lint` backendu przechodzą
-- [x] 7.3 W PRD nie ma już „bez przechowywania haseł”, a na ekranach „Link zamiast hasła”
+- [x] 7.1 `npm run build:e2e` i `npm run e2e` przechodzą — 090ae3d
+- [x] 7.2 `npm run test:ci` frontu oraz `npm run test:e2e` i `npm run lint` backendu przechodzą — 090ae3d
+- [x] 7.3 W PRD nie ma już „bez przechowywania haseł”, a na ekranach „Link zamiast hasła” — 090ae3d
 
 #### Manual
 
