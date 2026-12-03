@@ -58,6 +58,9 @@ wins in new code; renaming old code is a separate decision.
 |---|---|---|---|
 | konto | konto jednej osoby z adresem e-mail i danymi subskrypcji | `User` (`user`) | „owner” w nowych nazwach |
 | konto zablokowane | konto, które administrator wyłączył: bez logowania, sesji i linków | `isActive = false`, `account_blocked` | „konto nieaktywne” (to osobne pojęcie: brak logowania 12 miesięcy) |
+| hasło konta | opcjonalny drugi sposób logowania; link działa zawsze | `passwordHash`, `signInMethod = 'password'` | „PIN” |
+| oczekujące hasło | hasło z rejestracji, które zacznie działać po użyciu linku | `pendingPasswordHash` | „hasło tymczasowe” |
+| lista zakazanych haseł | popularne hasła, których nie można ustawić | `banned_password`, `isBannedPassword` | „czarna lista” |
 | administrator / superadministrator | role zarządzające kontami według rangi | `RoleCode.ADMIN`, `RoleCode.SUPER_ADMIN`, `AdminRank` | — |
 | usunięcie konta | natychmiastowe skasowanie konta i jego danych, archiwum maili anonimizowane | `AccountDeletionService.delete` | „blokada” |
 

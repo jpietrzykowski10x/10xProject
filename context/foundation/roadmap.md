@@ -49,7 +49,7 @@ Osoby korzystające z wielu subskrypcji i wielu kart tracą kontrolę nad cyklic
 | S-19 | budget-forecast-before-add           | zobaczyć przed zapisem nowej subskrypcji, czy przekroczy limit całościowy albo kategorii, i o ile      | —             | FR-012   | done |
 | S-20 | configurable-budget-alert-thresholds | ustawić własne progi alertu budżetowego zamiast stałych 80% i 100%                                     | —             | FR-017   | done |
 | S-21 | periodic-alert-summary-email         | dostawać okresowy e-mail, gdy któryś alert (duplikaty w kategorii, budżet) jest aktywny                | S-20          | FR-015   | done |
-| S-22 | password-sign-in                     | ustawić hasło i logować się e-mailem i hasłem obok magic linku                                         | —             | FR-003   | in-progress |
+| S-22 | password-sign-in                     | założyć konto z hasłem albo ustawić hasło i logować się e-mailem i hasłem obok magic linku            | —             | FR-003   | in-progress |
 | S-23 | password-lockout-and-self-unlock     | po kilku nieudanych próbach hasła konto się blokuje, a właściciel odblokowuje je linkiem z maila       | S-22          | FR-003   | proposed |
 
 ## Streams
@@ -120,14 +120,14 @@ Brak w M-3. Każda warstwa jest `present`; przechowywanie haseł wchodzi w pierw
 
 ### S-22: Logowanie e-mailem i hasłem
 
-- **Outcome:** zalogowany użytkownik ustawia albo zmienia hasło na stronie konta i od tej chwili może logować się e-mailem i hasłem; magic link działa dalej, a konto bez hasła loguje się jak dotąd.
+- **Outcome:** użytkownik podaje hasło przy rejestracji (działa po użyciu linku aktywacyjnego) albo ustawia lub zmienia je na stronie konta i od tej chwili może logować się e-mailem i hasłem; magic link działa dalej, a konto bez hasła loguje się jak dotąd.
 - **Change ID:** password-sign-in
 - **PRD refs:** FR-003
 - **Prerequisites:** —
 - **Parallel with:** S-19, S-20, S-21
 - **Blockers:** —
 - **Unknowns:**
-  - Minimalne wymagania hasła i czy zmiana hasła wylogowuje inne sesje? — Owner: user (przy `/10x-plan`). Block: no.
+  - ~~Minimalne wymagania hasła i czy zmiana hasła wylogowuje inne sesje?~~ Rozstrzygnięte 2026-12-02: 12–50 znaków i lista zakazanych haseł; zmiana wylogowuje inne sesje i usuwa niezużyte linki.
 - **Risk:** Pierwsze przechowywanie sekretu użytkownika: odpowiedź na zły e-mail i złe hasło musi być taka sama jak dla nieznanego adresu (bez ujawniania kont), a hasło nigdy nie trafia do logu, odmowy ani maila.
 - **Status:** in-progress
 

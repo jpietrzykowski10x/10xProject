@@ -498,9 +498,9 @@ Nowe kolumny są nullable albo mają wartość domyślną, więc obecne konta i 
 
 #### Manual
 
-- [ ] 5.4 Rejestracja z hasłem, link z konsoli API i logowanie hasłem działają lokalnie
-- [ ] 5.5 Ekrany wejścia są czytelne na telefonie, przy ok. 900 px i na pełnym ekranie, z długim adresem i błędami
-- [ ] 5.6 Menedżer haseł przeglądarki proponuje zapis i wypełnienie; pola i przełączniki działają z klawiatury
+- [x] 5.4 Rejestracja z hasłem, link z konsoli API i logowanie hasłem działają lokalnie — 4bcfd36
+- [x] 5.5 Ekrany wejścia są czytelne na telefonie, przy ok. 900 px i na pełnym ekranie, z długim adresem i błędami — 4bcfd36
+- [x] 5.6 Menedżer haseł przeglądarki proponuje zapis i wypełnienie; pola i przełączniki działają z klawiatury — 4bcfd36
 
 ### Phase 6: Ekran konta
 
@@ -512,17 +512,17 @@ Nowe kolumny są nullable albo mają wartość domyślną, więc obecne konta i 
 
 #### Manual
 
-- [ ] 6.3 Ustawienie i zmiana hasła działają, drugie urządzenie zostaje wylogowane, mail pojawia się w konsoli API
-- [ ] 6.4 Po zalogowaniu linkiem okno nie pyta o obecne hasło, a po 15 minutach pyta
-- [ ] 6.5 Panel i okno wyglądają dobrze w trzech szerokościach
+- [x] 6.3 Ustawienie i zmiana hasła działają, drugie urządzenie zostaje wylogowane, mail pojawia się w konsoli API — 447ecd6
+- [x] 6.4 Po zalogowaniu linkiem okno nie pyta o obecne hasło, a po 15 minutach pyta — 447ecd6
+- [x] 6.5 Panel i okno wyglądają dobrze w trzech szerokościach — 447ecd6
 
 ### Phase 7: Testy w przeglądarce i dokumenty
 
 #### Automated
 
-- [ ] 7.1 `npm run build:e2e` i `npm run e2e` przechodzą
-- [ ] 7.2 `npm run test:ci` frontu oraz `npm run test:e2e` i `npm run lint` backendu przechodzą
-- [ ] 7.3 W PRD nie ma już „bez przechowywania haseł”, a na ekranach „Link zamiast hasła”
+- [x] 7.1 `npm run build:e2e` i `npm run e2e` przechodzą
+- [x] 7.2 `npm run test:ci` frontu oraz `npm run test:e2e` i `npm run lint` backendu przechodzą
+- [x] 7.3 W PRD nie ma już „bez przechowywania haseł”, a na ekranach „Link zamiast hasła”
 
 #### Manual
 

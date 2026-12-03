@@ -139,7 +139,7 @@ Reguła bierze pod uwagę dane wprowadzone przez użytkownika: listę subskrypcj
 
 ## Access Control
 
-Logowanie oparte o magic link (e-mail) jako rozwiązanie MVP — bez przechowywania haseł, wymaga tylko wysyłki maili transakcyjnych (i tak potrzebnych do przypomnień o końcu triala). Pełne logowanie e-mail + hasło jest opcjonalnym rozszerzeniem — nice-to-have, do dodania jeśli starczy czasu w budżecie 8h/tydzień.
+Każde konto może logować się magic linkiem wysłanym na e-mail. Od S-22 (FR-003) konto może mieć także hasło: podane przy rejestracji (zaczyna działać po użyciu linku aktywacyjnego) albo ustawione na stronie konta. Hasła nie da się usunąć, a link działa zawsze, więc zastępuje odzyskiwanie hasła. Baza przechowuje tylko hash hasła (argon2id). Zły e-mail, złe hasło, nieznany adres i konto bez hasła dają tę samą odpowiedź, a hasło nie trafia do logów ani maili. Zmiana hasła wylogowuje inne urządzenia i wysyła mail do właściciela.
 
 Role:
 - **User** — widzi wyłącznie własne dane; informacje o subskrypcjach i finansach nie są publiczne ani widoczne dla innych userów.
