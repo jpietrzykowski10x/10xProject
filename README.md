@@ -195,6 +195,7 @@ Dokumenty projektu i procesu:
 - [`CLAUDE.md`](CLAUDE.md) — skrót architektury, poleceń i pułapek (także dla agentów AI).
 - [`context/foundation/prd.md`](context/foundation/prd.md) — wymagania; [`roadmap.md`](context/foundation/roadmap.md) — kolejność slice'ów; [`tech-stack.md`](context/foundation/tech-stack.md) — stos i plan wdrożenia; [`infrastructure.md`](context/foundation/infrastructure.md) — wybór platformy.
 - [`context/foundation/backend-patterns.md`](context/foundation/backend-patterns.md) — wzorce backendu: logowanie, sesje, role, CORS, maile, dane domenowe, joby.
+- [`context/foundation/architecture.md`](context/foundation/architecture.md) — szczegóły architektury obu aplikacji.
 - [`context/foundation/test-plan.md`](context/foundation/test-plan.md) — strategia testów i „jak dodać test”.
 - [`context/foundation/lessons.md`](context/foundation/lessons.md) — powtarzające się reguły.
 - [`context/deployment/deploy-plan.md`](context/deployment/deploy-plan.md) — plan pierwszego wdrożenia na MyDevil (historyczny).
@@ -394,6 +395,7 @@ Project and process documents:
 - [`CLAUDE.md`](CLAUDE.md) — a summary of the architecture, commands and pitfalls (also for AI agents).
 - [`context/foundation/prd.md`](context/foundation/prd.md) — requirements; [`roadmap.md`](context/foundation/roadmap.md) — slice order; [`tech-stack.md`](context/foundation/tech-stack.md) — stack and deployment plan; [`infrastructure.md`](context/foundation/infrastructure.md) — platform choice.
 - [`context/foundation/backend-patterns.md`](context/foundation/backend-patterns.md) — backend patterns: sign-in, sessions, roles, CORS, mail, domain data, jobs.
+- [`context/foundation/architecture.md`](context/foundation/architecture.md) — architecture details of both apps.
 - [`context/foundation/test-plan.md`](context/foundation/test-plan.md) — test strategy and "how to add a test".
 - [`context/foundation/lessons.md`](context/foundation/lessons.md) — recurring rules.
 - [`context/deployment/deploy-plan.md`](context/deployment/deploy-plan.md) — plan of the first MyDevil deployment (historical).
