@@ -15,8 +15,10 @@ import { AccountAccessService } from './services/account-access.service.js';
 import { AccountDeletionService } from './services/account-deletion.service.js';
 import { AccountPasswordService } from './services/account-password.service.js';
 import { AuthCleanupService } from './services/auth-cleanup.service.js';
+import { PasswordAttemptsService } from './services/password-attempts.service.js';
 import { AuthService } from './services/auth.service.js';
 import { BannedPasswordsSeeder } from './services/banned-passwords-seeder.js';
+import { RateLimitedMailService } from './services/rate-limited-mail.service.js';
 import { SessionService } from './services/session.service.js';
 
 @Module({
@@ -29,6 +31,8 @@ import { SessionService } from './services/session.service.js';
   providers: [
     SessionService,
     AuthService,
+    PasswordAttemptsService,
+    RateLimitedMailService,
     AccountAccessService,
     AccountDeletionService,
     AccountPasswordService,

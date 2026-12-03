@@ -1,0 +1,126 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { DataSource, type EntityManager } from 'typeorm';
+import { type EnvConfig, envFromConfig } from '../../config/env.js';
+import { MailType } from '../../mail/mail.types.js';
+import { User } from '../../users/entities/user.entity.js';
+import {
+  PASSWORD_ATTEMPT_GRACE,
+  PASSWORD_ATTEMPT_LIMIT,
+  PASSWORD_ATTEMPT_WINDOW,
+  PASSWORD_LOCKED_MAIL_INTERVAL,
+} from '../auth.constants.js';
+import { passwordLockedMail } from '../mail-templates.js';
+import { RateLimitedMailService } from './rate-limited-mail.service.js';
+
+// An attempt taken before its password is checked.
+export interface PasswordAttempt {
+  // Which attempt of the window it is, from 1 to PASSWORD_ATTEMPT_LIMIT.
+  number: number;
+  // The only hash this attempt may be checked against.
+  passwordHash: string;
+}
+
+interface ClaimedRow {
+  failed_password_attempts: number;
+  password_hash: string;
+}
+
+// Constants of the code, never input. The clock is always the database's.
+const inThePast = (milliseconds: number) =>
+  `password_attempts_since <= now() - interval '${milliseconds / 1000} seconds'`;
+const STARTS_AGAIN = `(password_attempts_since IS NULL OR ${inThePast(PASSWORD_ATTEMPT_WINDOW)})`;
+const HAS_FREE_ATTEMPT = `(failed_password_attempts < ${PASSWORD_ATTEMPT_LIMIT} OR password_attempts_since IS NULL OR ${inThePast(PASSWORD_ATTEMPT_WINDOW + PASSWORD_ATTEMPT_GRACE)})`;
+
+// The limit of failed passwords of an account: claim, then the slow check outside any transaction,
+// then fail or reset.
+@Injectable()
+export class PasswordAttemptsService {
+  private readonly logger = new Logger(PasswordAttemptsService.name);
+  private readonly signInLink: string;
+
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly mail: RateLimitedMailService,
+    config: ConfigService<EnvConfig, true>,
+  ) {
+    this.signInLink = `${envFromConfig(config).FRONTEND_URL}/sign-in`;
+  }
+
+  // One UPDATE, so parallel requests cannot share an attempt. null means there is nothing to check:
+  // no account, no password, a locked password or no free attempt.
+  async claim(userId: string): Promise<PasswordAttempt | null> {
+    const claimed = await this.dataSource
+      .createQueryBuilder()
+      .update(User)
+      .set({
+        failedPasswordAttempts: () =>
+          `CASE WHEN ${STARTS_AGAIN} THEN 1 ELSE failed_password_attempts + 1 END`,
+        passwordAttemptsSince: () =>
+          `CASE WHEN ${STARTS_AGAIN} THEN now() ELSE password_attempts_since END`,
+      })
+      .where(
+        `id = :userId AND password_hash IS NOT NULL AND NOT password_locked AND ${HAS_FREE_ATTEMPT}`,
+        { userId },
+      )
+      .returning('failed_password_attempts, password_hash')
+      .execute();
+    const [row] = claimed.raw as ClaimedRow[];
+    return row === undefined
+      ? null
+      : {
+          number: row.failed_password_attempts,
+          passwordHash: row.password_hash,
+        };
+  }
+
+  // Only the failure of the last attempt locks, and only while its count and password still stand:
+  // a success or a new password in between has cleared them. true for the one call that locked; it
+  // logs the lock (the account id only) and mails the owner without waiting for the mail.
+  async fail(userId: string, attempt: PasswordAttempt): Promise<boolean> {
+    if (attempt.number < PASSWORD_ATTEMPT_LIMIT) {
+      return false;
+    }
+    const locked = await this.dataSource
+      .createQueryBuilder()
+      .update(User)
+      .set({ passwordLocked: true })
+      .where(
+        'id = :userId AND password_hash = :passwordHash AND failed_password_attempts = :limit AND NOT password_locked',
+        {
+          userId,
+          passwordHash: attempt.passwordHash,
+          limit: PASSWORD_ATTEMPT_LIMIT,
+        },
+      )
+      .returning('email')
+      .execute();
+    const [row] = locked.raw as { email: string }[];
+    if (row === undefined) {
+      return false;
+    }
+    this.logger.log(
+      `Password of account ${userId} locked after failed attempts`,
+    );
+    this.mail.sendOnceInBackground({
+      type: MailType.PASSWORD_LOCKED,
+      userId,
+      address: row.email,
+      content: passwordLockedMail({ signInLink: this.signInLink }),
+      interval: PASSWORD_LOCKED_MAIL_INTERVAL,
+    });
+    return true;
+  }
+
+  // In the transaction of the caller, which has locked the user row.
+  async reset(manager: EntityManager, userId: string): Promise<void> {
+    await manager.getRepository(User).update(
+      { id: userId },
+      {
+        failedPasswordAttempts: 0,
+        passwordAttemptsSince: null,
+        passwordLocked: false,
+      },
+    );
+  }
+}

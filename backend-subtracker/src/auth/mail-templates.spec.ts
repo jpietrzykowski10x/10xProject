@@ -4,6 +4,7 @@ import {
   accountUnblockedMail,
   passwordActivationMail,
   passwordChangedMail,
+  passwordLockedMail,
   sessionsResetMail,
 } from './mail-templates.js';
 
@@ -45,6 +46,7 @@ describe('account access mail', () => {
       'wylogował Cię ze wszystkich urządzeń',
     ],
     ['passwordChangedMail', passwordChangedMail, 'od razu ustaw nowe hasło'],
+    ['passwordLockedMail', passwordLockedMail, 'po zalogowaniu ustaw nowe'],
   ])('%s', (_name, template, message) => {
     it('tells what happened and links to the sign-in page', () => {
       const mail = template({ signInLink: SIGN_IN });

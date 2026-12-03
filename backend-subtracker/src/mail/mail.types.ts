@@ -10,6 +10,8 @@ export enum MailType {
   // Somebody tried to register an address that already has a confirmed account (S-22).
   ACCOUNT_EXISTS = 'ACCOUNT_EXISTS',
   PASSWORD_CHANGED = 'PASSWORD_CHANGED',
+  // Failed attempts locked signing in with the password (S-23).
+  PASSWORD_LOCKED = 'PASSWORD_LOCKED',
 }
 
 // Replaces the address of a deleted account in the mail archive: a valid address in the reserved

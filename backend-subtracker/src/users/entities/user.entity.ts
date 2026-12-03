@@ -34,6 +34,34 @@ export class User {
   })
   passwordHash?: string | null;
 
+  // Password attempts since password_attempts_since that have not been followed by a success. These
+  // three change only through PasswordAttemptsService and are loaded only by a query that asks.
+  @Column({
+    name: 'failed_password_attempts',
+    type: 'smallint',
+    default: 0,
+    select: false,
+  })
+  failedPasswordAttempts?: number;
+
+  // When the first counted attempt was made.
+  @Column({
+    name: 'password_attempts_since',
+    type: 'timestamptz',
+    nullable: true,
+    select: false,
+  })
+  passwordAttemptsSince?: Date | null;
+
+  // Signing in with the password is locked; links and sessions still work. Never ends by itself.
+  @Column({
+    name: 'password_locked',
+    type: 'boolean',
+    default: false,
+    select: false,
+  })
+  passwordLocked?: boolean;
+
   @Column({ name: 'email_verified_at', type: 'timestamptz', nullable: true })
   emailVerifiedAt: Date | null;
 

@@ -1,22 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import {
-  DataSource,
-  type EntityManager,
-  In,
-  IsNull,
-  MoreThan,
-  Raw,
-} from 'typeorm';
+import { DataSource, type EntityManager, IsNull, Raw } from 'typeorm';
 import { type EnvConfig, envFromConfig } from '../../config/env.js';
-import { Mail } from '../../mail/entities/mail.entity.js';
-import {
-  type MailOutcome,
-  MailStatus,
-  MailType,
-  type MailContent,
-} from '../../mail/mail.types.js';
+import { MailType } from '../../mail/mail.types.js';
 import { MailService } from '../../mail/services/mail.service.js';
 import { failureCodeOf } from '../../shared/database/failure-code.js';
 import type { AuthUser } from '../../shared/types/auth-user.js';
@@ -47,6 +34,8 @@ import {
   passwordActivationMail,
 } from '../mail-templates.js';
 import { PasswordBannedException } from '../password-banned.exception.js';
+import { PasswordAttemptsService } from './password-attempts.service.js';
+import { RateLimitedMailService } from './rate-limited-mail.service.js';
 import { hashToken, SessionService, toAuthUser } from './session.service.js';
 
 const MAGIC_LINK_TOKEN_BYTES = 32;
@@ -64,16 +53,6 @@ type RegistrationOutcome =
   | { kind: 'issued'; link: IssuedLink }
   | { kind: 'taken'; userId: string; address: string }
   | { kind: 'none' };
-
-// A mail anyone can cause by typing an address.
-interface RateLimitedMail {
-  type: MailType.ACCOUNT_BLOCKED | MailType.ACCOUNT_EXISTS;
-  userId: string;
-  address: string;
-  content: MailContent;
-  // The shortest time between two attempts, in milliseconds.
-  interval: number;
-}
 
 // A token verify could not use, as the database sees it.
 interface RefusedTokenRow {
@@ -104,8 +83,6 @@ export interface SignIn {
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
-  // `type account-id` of the rate-limited mails being attempted right now (sendMailOnce).
-  private readonly mailInFlight = new Set<string>();
   private readonly frontendUrl: string;
   private readonly supportEmail: string;
 
@@ -113,6 +90,8 @@ export class AuthService {
     private readonly dataSource: DataSource,
     private readonly mail: MailService,
     private readonly sessions: SessionService,
+    private readonly attempts: PasswordAttemptsService,
+    private readonly rateLimitedMail: RateLimitedMailService,
     config: ConfigService<EnvConfig, true>,
   ) {
     const env = envFromConfig(config);
@@ -164,17 +143,15 @@ export class AuthService {
     );
     if (outcome.kind === 'taken') {
       // Not awaited, like the link.
-      this.fireAndForget(
-        this.sendMailOnce({
-          type: MailType.ACCOUNT_EXISTS,
-          userId: outcome.userId,
-          address: outcome.address,
-          content: accountExistsMail({
-            signInLink: `${this.frontendUrl}/sign-in`,
-          }),
-          interval: ACCOUNT_EXISTS_MAIL_INTERVAL,
+      this.rateLimitedMail.sendOnceInBackground({
+        type: MailType.ACCOUNT_EXISTS,
+        userId: outcome.userId,
+        address: outcome.address,
+        content: accountExistsMail({
+          signInLink: `${this.frontendUrl}/sign-in`,
         }),
-      );
+        interval: ACCOUNT_EXISTS_MAIL_INTERVAL,
+      });
     }
     this.sendLink(outcome.kind === 'issued' ? outcome.link : null);
   }
@@ -206,7 +183,7 @@ export class AuthService {
       },
     );
     if (outcome.kind === 'blocked') {
-      await this.sendMailOnce({
+      await this.rateLimitedMail.sendOnce({
         type: MailType.ACCOUNT_BLOCKED,
         userId: outcome.userId,
         address: outcome.address,
@@ -277,6 +254,8 @@ export class AuthService {
         });
       }
 
+      // Whoever uses the link has the mailbox, so a lock of the password ends here (S-23).
+      await this.attempts.reset(manager, locked.id);
       // Only the first use of a link confirms the address, and only then a waiting password is taken.
       await users.update(
         { id: locked.id, emailVerifiedAt: IsNull() },
@@ -303,8 +282,10 @@ export class AuthService {
 
   // An unknown address, an account without a password and a wrong password give the same 401 after
   // one password check each, and leave no denial: a typo says nothing about the system. Only the
-  // right password learns about a block. The check is slow on purpose, so it runs before the
-  // transaction, and the state it relied on is checked again under the row lock.
+  // right password learns about a block. An attempt is taken before the check, so parallel ones stay
+  // within the limit; without a free attempt the right password gets the same 401, after a check of
+  // the dummy hash. The check is slow on purpose, so it runs before the transaction, and the state
+  // it relied on is checked again under the row lock.
   async signIn(
     email: string,
     password: string,
@@ -312,24 +293,40 @@ export class AuthService {
   ): Promise<SignIn> {
     const address = normalizeEmail(email);
     const found = await this.dataSource.getRepository(User).findOne({
-      select: { id: true, passwordHash: true },
+      select: { id: true },
       where: { email: address },
     });
-    const checkedHash = found?.passwordHash ?? null;
-    const matches = await verifyPassword(checkedHash, password);
-    if (found === null || checkedHash === null || !matches) {
+    const attempt = found === null ? null : await this.attempts.claim(found.id);
+    const matches = await verifyPassword(
+      attempt?.passwordHash ?? null,
+      password,
+    );
+    if (found === null || attempt === null) {
+      throw new UnauthorizedException();
+    }
+    if (!matches) {
+      await this.attempts.fail(found.id, attempt);
       throw new UnauthorizedException();
     }
 
     return this.dataSource.transaction(async (manager) => {
       const users = manager.getRepository(User);
       const locked = await users.findOne({
-        select: { id: true, isActive: true, passwordHash: true },
+        select: {
+          id: true,
+          isActive: true,
+          passwordHash: true,
+          passwordLocked: true,
+        },
         where: { id: found.id },
         lock: { mode: 'pessimistic_write' },
       });
-      // Deleted, or the password changed, since the check.
-      if (locked === null || locked.passwordHash !== checkedHash) {
+      // Deleted, or the password changed or locked, since the check.
+      if (
+        locked === null ||
+        locked.passwordHash !== attempt.passwordHash ||
+        locked.passwordLocked === true
+      ) {
         throw new UnauthorizedException();
       }
       if (!locked.isActive) {
@@ -338,6 +335,7 @@ export class AuthService {
           ids: { account: locked.id },
         });
       }
+      await this.attempts.reset(manager, locked.id);
       const user = await users.findOneOrFail({
         where: { id: locked.id },
         relations: { userRoles: { role: true } },
@@ -482,62 +480,6 @@ export class AuthService {
             }),
       ),
     );
-  }
-
-  // At most one attempt per `interval`, for each type and account apart. The audit row appears only
-  // when the attempt ends (seconds with a refused SMTP login, up to three 30 s timeouts with a
-  // hanging server), so an attempt in progress is held in memory: a request arriving meanwhile sends
-  // nothing. The key is taken before the database is read, so two requests in the same moment cannot
-  // both pass. One API process (MyDevil) makes this enough.
-  private async sendMailOnce(mail: RateLimitedMail): Promise<void> {
-    const key = `${mail.type} ${mail.userId}`;
-    if (this.mailInFlight.has(key)) {
-      this.logMailSkipped(mail, 'in_flight');
-      return;
-    }
-    this.mailInFlight.add(key);
-    let sending: Promise<MailOutcome> | undefined;
-    try {
-      if (!(await this.mailAttemptedRecently(mail))) {
-        // Not awaited, like the link.
-        sending = this.mail.sendToUser(mail.type, mail.address, mail.content);
-      } else {
-        this.logMailSkipped(mail, 'recent');
-      }
-    } finally {
-      if (sending === undefined) {
-        this.mailInFlight.delete(key);
-      }
-    }
-    if (sending !== undefined) {
-      this.fireAndForget(sending.finally(() => this.mailInFlight.delete(key)));
-    }
-  }
-
-  // The account id only, never the address (L-N11): why an owner got no mail this time.
-  private logMailSkipped(
-    mail: RateLimitedMail,
-    reason: 'in_flight' | 'recent',
-  ): void {
-    const name =
-      mail.type === MailType.ACCOUNT_BLOCKED
-        ? 'Blocked-account'
-        : 'Account-exists';
-    this.logger.log(`${name} mail for ${mail.userId} skipped: ${reason}`);
-  }
-
-  // Attempted means an audit row of the mail, SENT or FAILED: a failed one closes the gate too, so
-  // an SMTP outage does not bring a new try (and a new failure) with every request; the operator
-  // already has the alert.
-  private mailAttemptedRecently(mail: RateLimitedMail): Promise<boolean> {
-    return this.dataSource.getRepository(Mail).exists({
-      where: {
-        type: mail.type,
-        recipient: mail.address,
-        status: In([MailStatus.SENT, MailStatus.FAILED]),
-        createdAt: MoreThan(new Date(Date.now() - mail.interval)),
-      },
-    });
   }
 
   // sendToUser never rejects today; the catch keeps a future error from becoming an unhandled
