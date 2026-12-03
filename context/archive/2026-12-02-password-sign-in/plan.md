@@ -526,4 +526,4 @@ Nowe kolumny są nullable albo mają wartość domyślną, więc obecne konta i 
 
 #### Manual
 
-- [ ] 7.4 Po wdrożeniu `/health` jest `ok`, a ustawienie hasła i logowanie hasłem działają na produkcji
+- [x] 7.4 Po wdrożeniu `/health` jest `ok`, a ustawienie hasła i logowanie hasłem działają na produkcji — 953407b
