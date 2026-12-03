@@ -13,6 +13,7 @@ import { SESSION_COOKIE_NAME, SESSION_TTL } from '../auth.constants.js';
 import {
   Session,
   SESSION_USER_AGENT_MAX_LENGTH,
+  type SignInMethod,
 } from '../entities/session.entity.js';
 
 const SESSION_TOKEN_BYTES = 32;
@@ -74,6 +75,7 @@ export class SessionService {
   async create(
     userId: string,
     userAgent: string | null,
+    signInMethod: SignInMethod,
     manager: EntityManager = this.sessions.manager,
   ): Promise<string> {
     const token = randomBytes(SESSION_TOKEN_BYTES).toString('base64url');
@@ -82,6 +84,7 @@ export class SessionService {
       tokenHash: hashToken(token),
       expiresAt: new Date(Date.now() + SESSION_TTL),
       userAgent: userAgent?.slice(0, SESSION_USER_AGENT_MAX_LENGTH) ?? null,
+      signInMethod,
     });
     return token;
   }

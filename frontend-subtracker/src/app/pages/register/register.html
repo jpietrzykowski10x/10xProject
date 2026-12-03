@@ -7,13 +7,45 @@
     </p>
   } @else {
     <form class="st-form" [formGroup]="form" (ngSubmit)="submit()">
+      <mat-button-toggle-group
+        class="st-form__toggle"
+        aria-label="Sposób zakładania konta"
+        hideSingleSelectionIndicator
+        [value]="mode()"
+        [disabled]="state() === 'sending'"
+        (change)="setMode($event.value)"
+      >
+        <mat-button-toggle value="link">Link z maila</mat-button-toggle>
+        <mat-button-toggle value="password">Hasło</mat-button-toggle>
+      </mat-button-toggle-group>
+
       <!-- mat-error shows after the field is left or the form is submitted, and Material links it
            to the input through aria-describedby. -->
       <mat-form-field>
         <mat-label>Adres e-mail</mat-label>
-        <input matInput type="email" autocomplete="email" formControlName="email" />
+        <!-- A password manager pairs a password with the field marked as the username. -->
+        <input
+          matInput
+          type="email"
+          [attr.autocomplete]="mode() === 'password' ? 'username' : 'email'"
+          formControlName="email"
+        />
         <mat-error>Podaj poprawny adres e-mail.</mat-error>
       </mat-form-field>
+
+      @if (mode() === 'password') {
+        <app-password-field
+          label="Hasło"
+          autocomplete="new-password"
+          [hint]="passwordHint"
+          [control]="form.controls.password"
+        />
+        <app-password-field
+          label="Powtórz hasło"
+          autocomplete="new-password"
+          [control]="form.controls.repeatedPassword"
+        />
+      }
 
       <mat-checkbox
         formControlName="confirmedAdult"
@@ -45,7 +77,11 @@
 
       @if (state() === 'invalid') {
         <p class="st-notice st-notice--error" role="alert">
-          Sprawdź adres e-mail: wygląda na niepoprawny.
+          @if (mode() === 'password') {
+            Sprawdź adres e-mail i hasło: coś wygląda na niepoprawne.
+          } @else {
+            Sprawdź adres e-mail: wygląda na niepoprawny.
+          }
         </p>
       }
       @if (state() === 'blocked') {
@@ -73,7 +109,10 @@
   }
 
   <section class="public-note">
-    <h2>Bez hasła</h2>
-    <p>Na podany adres wyślemy link do logowania. Działa przez 15 minut i można go użyć raz.</p>
+    <h2>Link albo hasło</h2>
+    <p>
+      W obu przypadkach wyślemy na podany adres wiadomość z linkiem. Link działa przez 15 minut i
+      można go użyć raz. Hasło zacznie działać po aktywacji konta linkiem.
+    </p>
   </section>
 </app-public-layout>

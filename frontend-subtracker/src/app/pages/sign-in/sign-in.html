@@ -3,19 +3,77 @@
 
   @if (state() === 'sent') {
     <p class="st-notice st-notice--success" role="status">Jeśli konto istnieje, wysłaliśmy link.</p>
+    @if (forgotPassword()) {
+      <p>Po zalogowaniu linkiem nowe hasło ustawisz na stronie konta.</p>
+    }
   } @else {
     <form class="st-form" [formGroup]="form" (ngSubmit)="submit()">
+      <mat-button-toggle-group
+        class="st-form__toggle"
+        aria-label="Sposób logowania"
+        hideSingleSelectionIndicator
+        [value]="mode()"
+        [disabled]="state() === 'sending'"
+        (change)="setMode($event.value)"
+      >
+        <mat-button-toggle value="link">Link z maila</mat-button-toggle>
+        <mat-button-toggle value="password">Hasło</mat-button-toggle>
+      </mat-button-toggle-group>
+
       <!-- mat-error shows after the field is left or the form is submitted, and Material links it
            to the input through aria-describedby. -->
       <mat-form-field>
         <mat-label>Adres e-mail</mat-label>
-        <input matInput type="email" autocomplete="email" formControlName="email" />
+        <!-- A password manager pairs a password with the field marked as the username. -->
+        <input
+          #emailInput
+          matInput
+          type="email"
+          [attr.autocomplete]="mode() === 'password' ? 'username' : 'email'"
+          formControlName="email"
+        />
         <mat-error>Podaj poprawny adres e-mail.</mat-error>
       </mat-form-field>
 
+      @if (mode() === 'password') {
+        <app-password-field
+          label="Hasło"
+          autocomplete="current-password"
+          [control]="form.controls.password"
+        />
+        <p class="st-form__text">
+          Nie pamiętasz hasła?
+          <button
+            mat-button
+            type="button"
+            [disabled]="state() === 'sending'"
+            (click)="useLinkInstead()"
+          >
+            Zaloguj się linkiem.
+          </button>
+        </p>
+      } @else if (forgotPassword()) {
+        <p class="st-form__text" role="status">
+          Po zalogowaniu linkiem nowe hasło ustawisz na stronie konta.
+        </p>
+      }
+
+      @if (state() === 'wrongPassword') {
+        <p class="st-notice st-notice--error" role="alert">Nieprawidłowy e-mail lub hasło.</p>
+      }
+      @if (state() === 'cookieRejected') {
+        <p class="st-notice st-notice--error" role="alert">
+          Nie udało się zalogować: przeglądarka nie zapisała ciasteczka sesji. Sprawdź, czy
+          ciasteczka dla tej strony nie są blokowane, i spróbuj ponownie.
+        </p>
+      }
       @if (state() === 'invalid') {
         <p class="st-notice st-notice--error" role="alert">
-          Sprawdź adres e-mail: wygląda na niepoprawny.
+          @if (mode() === 'password') {
+            Sprawdź adres e-mail i hasło: coś wygląda na niepoprawne.
+          } @else {
+            Sprawdź adres e-mail: wygląda na niepoprawny.
+          }
         </p>
       }
       @if (state() === 'blocked') {
@@ -36,17 +94,19 @@
         </p>
       }
 
-      <button mat-flat-button type="submit" [disabled]="state() === 'sending'">Wyślij link</button>
+      <button mat-flat-button type="submit" [disabled]="state() === 'sending'">
+        {{ mode() === 'password' ? 'Zaloguj się' : 'Wyślij link' }}
+      </button>
     </form>
   }
 
   <p>Nie masz konta? <a routerLink="/register">Zarejestruj się</a></p>
 
   <section class="public-note">
-    <h2>Link zamiast hasła</h2>
+    <h2>Link albo hasło</h2>
     <p>
-      Podaj adres, którego użyto przy rejestracji. Wyślemy na niego link do logowania, ważny przez
-      15 minut. Linku można użyć raz.
+      Podaj adres, którego użyto przy rejestracji. Link do logowania wyślemy na ten adres: działa
+      przez 15 minut i można go użyć raz. Jeśli konto ma hasło, możesz też zalogować się hasłem.
     </p>
   </section>
 </app-public-layout>

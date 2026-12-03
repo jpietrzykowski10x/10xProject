@@ -27,9 +27,22 @@ Wszystkie z tego katalogu (`cd backend-subtracker`):
 | `npm run migration:create -- <Nazwa>` | pusta migracja |
 | `npm run migration:run` / `migration:show` | zastosowanie / lista migracji na `subtracker-db` |
 | `npm run admin:grant -- <mail>` | lokalne nadanie roli `ADMIN` (na serwerze: [`deploy/mydevil/README.md`](../deploy/mydevil/README.md#nadawanie-roli-administratora)) |
+| `npm run banned-password:add -- '<hasło>'` / `banned-password:remove` | dodanie / usunięcie zakazanego hasła lokalnie (na serwerze: [`deploy/mydevil/README.md`](../deploy/mydevil/README.md#lista-zakazanych-haseł)) |
 | `npm run prepare-mydevil` | paczka do deployu na MyDevil (używa jej CI) |
 
 Pojedynczy plik testu: `npx vitest run src/app.controller.spec.ts`; pojedynczy plik e2e: `npx vitest run --config ./vitest.config.e2e.ts test/<ścieżka>`.
+
+### Lista zakazanych haseł
+
+Uruchamiaj w `backend-subtracker/`. Komendy zmieniają lokalną bazę `subtracker-db-dev`; PostgreSQL musi działać, a API musiało wystartować choć raz (tworzy tabelę).
+
+```
+npm run banned-password:add -- 'test-komendy-s22'      # Password added to the banned list
+npm run banned-password:add -- 'test-komendy-s22'      # Password was already on the banned list
+npm run banned-password:remove -- 'test-komendy-s22'   # Password removed from the banned list
+```
+
+Hasło ma 12–50 znaków. Kod listy startowej: `src/auth/banned-passwords.ts`, komendy: `src/cli/banned-password-*.ts`. Lokalnie kolejny start API przywraca usunięte pozycje listy startowej.
 
 ### Konfiguracja
 
@@ -72,9 +85,22 @@ All from this folder (`cd backend-subtracker`):
 | `npm run migration:create -- <Name>` | empty migration |
 | `npm run migration:run` / `migration:show` | apply / list migrations on `subtracker-db` |
 | `npm run admin:grant -- <mail>` | grant the `ADMIN` role locally (on the server: [`deploy/mydevil/README.md`](../deploy/mydevil/README.md#granting-the-admin-role)) |
+| `npm run banned-password:add -- '<password>'` / `banned-password:remove` | add / remove a banned password locally (on the server: [`deploy/mydevil/README.md`](../deploy/mydevil/README.md#banned-password-list)) |
 | `npm run prepare-mydevil` | MyDevil deploy package (used by CI) |
 
 Single test file: `npx vitest run src/app.controller.spec.ts`; single e2e file: `npx vitest run --config ./vitest.config.e2e.ts test/<path>`.
+
+### Banned password list
+
+Run in `backend-subtracker/`. The commands change the local `subtracker-db-dev` database; PostgreSQL must be running and the API must have started at least once (it creates the table).
+
+```
+npm run banned-password:add -- 'test-command-s22'      # Password added to the banned list
+npm run banned-password:add -- 'test-command-s22'      # Password was already on the banned list
+npm run banned-password:remove -- 'test-command-s22'   # Password removed from the banned list
+```
+
+A password has 12-50 characters. Starting list: `src/auth/banned-passwords.ts`, commands: `src/cli/banned-password-*.ts`. Locally, the next API start restores removed entries of the starting list.
 
 ### Configuration
 

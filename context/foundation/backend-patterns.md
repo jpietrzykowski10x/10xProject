@@ -39,7 +39,7 @@
 ## Sesja zamiast JWT
 
 - Tabela `session`: `id`, `user_id`, `token_hash` (sha256, unique), `created_at`, `expires_at`, `revoked_at`, opcjonalnie `user_agent`. Każde urządzenie ma osobną sesję. W boilerplate był jeden wiersz tokenów na użytkownika, więc zalogowanie na drugim urządzeniu wylogowywało z pierwszego.
-- Token jest losowy (`crypto.randomBytes(32)`) i ma wysoką entropię, więc wystarczy sha256. Argon2 zostaje dla haseł (FR-003, nice-to-have). Boilerplate weryfikował argon2 przy każdym żądaniu, a to celowo wolny algorytm.
+- Token jest losowy (`crypto.randomBytes(32)`) i ma wysoką entropię, więc wystarczy sha256. Argon2 jest tylko dla haseł (S-22, sekcja „Hasła”). Boilerplate weryfikował argon2 przy każdym żądaniu, a to celowo wolny algorytm.
 - Sesja trwa stałe 30 dni od utworzenia (`SESSION_TTL`). `expires_at` nie jest przedłużane.
 - Ciasteczko `subtracker_session`, atrybuty według `MODE`:
   - zawsze `httpOnly`, `SameSite=Lax`, `Path=/`;
@@ -61,6 +61,18 @@
   - `GET /auth/me` zostaje chronione: bez sesji zwraca 401.
   - `POST /auth/logout` jest publiczne i idempotentne, zawsze zwraca 204. Kończy tylko sesję, której token niesie żądanie.
 - **Ochrona CSRF** (zmiana `csrf-protection`, sprawdzone na produkcji 2026-11-11): `app.enableCsrfProtection({ trustedOrigins: corsOrigins })` w `applyHttpSecurity`, więc mają ją `main.ts` i wszystkie testy e2e, bo każdy wywołuje tę funkcję. Nest odrzuca 403 każde żądanie zmieniające stan (`POST`, `PUT`, `PATCH`, `DELETE`), które przeglądarka wysłała z obcej strony: `Sec-Fetch-Site` inne niż `same-origin`/`none` albo `Origin` niezgodny z `Host`. Frontend na innej subdomenie wysyła `Sec-Fetch-Site: same-site`, więc przechodzi tylko dlatego, że jego origin jest w `CORS_ORIGINS` — nowy frontend musi trafić na tę listę. `GET`, `HEAD`, `OPTIONS` oraz klienci bez `Origin` (curl, health-check, SSR frontendu) przechodzą. Każde odrzucenie zostawia linię `warn` `csrf_sec_fetch_site` albo `csrf_origin` z `origin=<scheme://host[:port]>` (przycięte do 100 znaków, `invalid` albo `none`); zła lista `CORS_ORIGINS` widać więc jako skok tych kodów z originem własnego frontu (sekcja „Logi błędów i odmów”). Testy: macierz nagłówków w `test/app.e2e-spec.ts`, atak login CSRF na `/auth/verify` w `test/auth/token-rules.e2e-spec.ts`. Nowe trasy nie potrzebują nic dodatkowego; wyjątki (`exclude`) tylko dla tras wołanych z obcych domen, np. webhooków.
+
+## Hasła (od S-22)
+
+- **Haszowanie** tylko przez `hashPassword` / `verifyPassword` (`src/shared/security/password-hash.ts`, argon2id, 19 MiB, 2 przebiegi). Zawsze poza transakcją, żeby nie trzymać blokady wiersza. Brak konta albo hasła: `verifyPassword(null, …)` porównuje z hashem zastępczym, więc czas odpowiedzi nie zdradza konta.
+- **Reguły** (`auth/password-policy.ts`): 12–50 znaków po normalizacji NFC (`[...value].length`), bez przycinania, bez U+0000. Przy logowaniu i dla obecnego hasła tylko: niepuste i najwyżej 50. Front powtarza limity i kody; pilnuje ich `test/contract/password.contract.spec.ts`.
+- **Kolumny** `user.password_hash` i `magic_link_token.pending_password_hash` mają `select: false`: hash dobieramy jawnie i nie trafia do odpowiedzi ani obiektu użytkownika w żądaniu.
+- **Lista zakazanych haseł**: tabela `banned_password`, klucz (NFC, małe litery) liczy aplikacja, zakaz dotyczy całego hasła (400 `password_banned`). Operator zmienia ją skryptami `banned-password:add|remove` (`deploy/mydevil/README.md`).
+- **Logowanie** `POST /auth/sign-in`: jedno identyczne 401 dla nieznanego adresu, złego hasła i konta bez hasła, bez linii w `Denials` (decyzja właściciela). 403 `account_blocked` tylko po dobrym haśle. Po argon2 transakcja blokuje wiersz `user` i sprawdza, że hash się nie zmienił. `session.sign_in_method` to `link` albo `password`.
+- **Rejestracja z hasłem**: hash czeka w tokenie linku i wchodzi do konta przy `verify`, gdy adres nie był potwierdzony. Nowy link kasuje oczekujące hasło. Potwierdzone konto zostaje bez zmian, a właściciel dostaje mail `ACCOUNT_EXISTS` (najwyżej raz na godzinę); odpowiedź 202 jest ta sama.
+- **Zmiana** `PUT /account/password`: obecne hasło jest potrzebne, gdy konto ma hasło, chyba że bieżąca sesja powstała z linku najwyżej 15 minut temu (`RECENT_LINK_SIGN_IN`, zegar bazy). Zapis unieważnia inne sesje i niezużyte linki; zmiana w trakcie daje 409. Po commicie mail `PASSWORD_CHANGED`. Hasła nie można usunąć.
+- **Prywatność**: hasło i hash nigdy w logu, odmowie, mailu ani adresie strony; komunikaty walidacji bez `$value`.
+- Limitu prób jeszcze nie ma (S-23).
 
 ## CORS
 

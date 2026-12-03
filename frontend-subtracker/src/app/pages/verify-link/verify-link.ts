@@ -1,10 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PublicLayout } from '../../layout/public-layout/public-layout';
 import { accountBlockedContact } from '../../auth/account-blocked';
 import { AuthService } from '../../auth/auth.service';
+import { SignInCompletion } from '../../auth/sign-in-completion';
 import { ErrorReporter } from '../../shared/error-reporter';
 
 type VerifyState =
@@ -24,10 +25,13 @@ type VerifyState =
 export class VerifyLink {
   private readonly auth = inject(AuthService);
   private readonly reporter = inject(ErrorReporter);
-  private readonly router = inject(Router);
-  private readonly token = new URLSearchParams(inject(ActivatedRoute).snapshot.fragment ?? '').get(
-    'token',
-  );
+  private readonly completion = inject(SignInCompletion);
+  private readonly fragment = new URLSearchParams(inject(ActivatedRoute).snapshot.fragment ?? '');
+  private readonly token = this.fragment.get('token');
+
+  // The link of a registration with a password (S-22): using it turns that password on. The mark
+  // only changes the words here; the API decides by the token alone.
+  protected readonly activation = this.fragment.get('activation') === 'password';
 
   // The contact address of a 403 account_blocked answer; '' when the API sent none.
   protected readonly blockedContact = signal('');
@@ -49,7 +53,12 @@ export class VerifyLink {
 
     this.state.set('sending');
     this.auth.verify(this.token).subscribe({
-      next: () => this.confirmSession(),
+      next: () =>
+        this.completion.complete('VerifyLink').subscribe((stored) => {
+          if (!stored) {
+            this.state.set('cookieRejected');
+          }
+        }),
       // 400 comes from validation of a malformed token, so to the user it is a bad link as well.
       error: (error: HttpErrorResponse) => {
         const contact = accountBlockedContact(error);
@@ -66,29 +75,5 @@ export class VerifyLink {
         this.state.set('unavailable');
       },
     });
-  }
-
-  // The API has set the session cookie, but a browser that blocks cookies for the API drops it
-  // without a word, and the visitor would land on /sign-in with no explanation (L-N3). Asking for
-  // the session tells the two apart; it also fills AuthService.currentUser for the next page.
-  private confirmSession(): void {
-    this.auth.session().subscribe({
-      next: (user) => {
-        if (user === null) {
-          this.reporter.report('VerifyLink', new Error('session cookie not stored'));
-          this.state.set('cookieRejected');
-          return;
-        }
-        this.openList();
-      },
-      // An outage is not a refused cookie: the list's guard checks the session again and shows
-      // /unavailable when the API is down.
-      error: () => this.openList(),
-    });
-  }
-
-  // replaceUrl takes the used token out of the address bar and the history.
-  private openList(): void {
-    void this.router.navigate(['/subscriptions'], { replaceUrl: true });
   }
 }

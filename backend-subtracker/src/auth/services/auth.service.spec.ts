@@ -693,7 +693,7 @@ describe('AuthService', () => {
         { id: 'user-1', emailVerifiedAt: IsNull() },
         { emailVerifiedAt: expect.any(Date) as Date },
       );
-      expect(create).toHaveBeenCalledWith('user-1', 'agent', manager);
+      expect(create).toHaveBeenCalledWith('user-1', 'agent', 'link', manager);
     });
   });
 });

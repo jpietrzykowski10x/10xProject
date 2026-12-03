@@ -9,6 +9,7 @@ import {
 import { UserRole } from './user-role.entity.js';
 
 export const EMAIL_MAX_LENGTH = 254;
+export const PASSWORD_HASH_MAX_LENGTH = 255;
 
 @Entity('user')
 export class User {
@@ -21,6 +22,17 @@ export class User {
 
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
+
+  // The PHC string of hashPassword(), null for an account without a password. Loaded only by a query
+  // that asks for it (addSelect), so it is undefined everywhere else.
+  @Column({
+    name: 'password_hash',
+    type: 'varchar',
+    length: PASSWORD_HASH_MAX_LENGTH,
+    nullable: true,
+    select: false,
+  })
+  passwordHash?: string | null;
 
   @Column({ name: 'email_verified_at', type: 'timestamptz', nullable: true })
   emailVerifiedAt: Date | null;

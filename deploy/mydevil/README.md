@@ -164,6 +164,18 @@ sh -c 'set -a; . ./.env; set +a; exec /usr/local/bin/node24 cli/superadmin-revok
 
 Sukces wypisuje jedną linię z rolą, czynnością i adresem. Ponowne nadanie albo odebranie roli nie szkodzi. Nieznany adres wypisuje błąd i kończy się kodem 1. Superadmin może być jeden: gdy rolę ma już inne konto, `superadmin-grant.js` kończy się kodem 1 z komunikatem „Superadmin już istnieje”, więc najpierw uruchom `superadmin-revoke.js` dla poprzedniego. Zmiana roli działa od następnego żądania konta, bez wylogowania (w przeglądarce wystarczy odświeżyć stronę).
 
+### Lista zakazanych haseł
+
+Haseł z tej listy nikt nie może ustawić. Początkową listę dodaje migracja, a operator zmienia ją skryptami na serwerze, uruchamianymi tak samo jak skrypty ról (lokalnie: `npm run banned-password:add -- '<hasło>'` i `npm run banned-password:remove -- '<hasło>'`):
+
+```
+cd ~/apps/subtracker/api/public_nodejs
+sh -c 'set -a; . ./.env; set +a; exec /usr/local/bin/node24 cli/banned-password-add.js "$1"' sh '<hasło>'
+sh -c 'set -a; . ./.env; set +a; exec /usr/local/bin/node24 cli/banned-password-remove.js "$1"' sh '<hasło>'
+```
+
+Zakazane jest całe hasło, bez względu na wielkość liter; hasła, które tylko je zawierają, są dozwolone. Podaj je w apostrofach jako jeden argument. Musi mieć 12–50 znaków; inna długość kończy się wyjaśnieniem i kodem 1. Ponowne dodanie albo usunięcie hasła spoza listy nie jest błędem. Skrypt nie wypisuje hasła, ale polecenie zostaje w historii powłoki, a `npm run` pokazuje je na ekranie, więc nie wpisuj tu haseł, których ktoś naprawdę używa. Zmiana listy nie dotyka haseł już ustawionych.
+
 ### Aktualizacja skryptów na serwerze
 
 Skryptów **nie** wdraża GitHub Actions: workflowy wysyłają tylko paczki aplikacji, a zmiany w `deploy/` ich nie uruchamiają. Po zmianie dowolnego skryptu wgraj go ręcznie.
@@ -451,6 +463,18 @@ sh -c 'set -a; . ./.env; set +a; exec /usr/local/bin/node24 cli/superadmin-revok
 ```
 
 Success prints one line with the role, the action and the address. Granting or revoking twice is harmless. An unknown address prints an error and exits with code 1. There is one superadmin at most: while another account holds the role, `superadmin-grant.js` exits 1 with "Superadmin już istnieje", so run `superadmin-revoke.js` for the previous one first. A role change takes effect from the account's next request, without signing it out (a page refresh is enough in the browser).
+
+### Banned password list
+
+Nobody can set a password from this list. A migration adds the starting list, and the operator changes it with scripts on the server, run the same way as the role scripts (locally: `npm run banned-password:add -- '<password>'` and `npm run banned-password:remove -- '<password>'`):
+
+```
+cd ~/apps/subtracker/api/public_nodejs
+sh -c 'set -a; . ./.env; set +a; exec /usr/local/bin/node24 cli/banned-password-add.js "$1"' sh '<password>'
+sh -c 'set -a; . ./.env; set +a; exec /usr/local/bin/node24 cli/banned-password-remove.js "$1"' sh '<password>'
+```
+
+The whole password is banned, whatever its letter case; passwords that only contain it are allowed. Give it in single quotes as one argument. It must have 12-50 characters; any other length ends with an explanation and exit code 1. Adding it twice, or removing one that is not listed, is not an error. The script does not print the password, but the command stays in the shell history and `npm run` shows it on the screen, so do not type a password somebody really uses. A change of the list does not touch passwords already set.
 
 ### Updating the scripts on the server
 

@@ -44,13 +44,48 @@
       }
     </section>
 
+    <section class="account__section" aria-labelledby="account-password-title">
+      <h2 id="account-password-title" class="account__section-title">Hasło</h2>
+      @switch (passwordState().kind) {
+        @case ('loading') {
+          <p class="account__text account__text--last">Wczytywanie informacji o haśle…</p>
+        }
+        @case ('error') {
+          <div class="st-notice st-notice--error account__load-error" role="alert">
+            <p>Nie udało się wczytać informacji o haśle. Serwis jest chwilowo niedostępny.</p>
+            <button mat-stroked-button type="button" (click)="loadPassword()">
+              Spróbuj ponownie
+            </button>
+          </div>
+        }
+        @case ('ready') {
+          <p class="account__text">
+            @if (hasPassword()) {
+              Możesz logować się hasłem albo linkiem z maila.
+            } @else {
+              To konto nie ma hasła. Logujesz się linkiem z maila.
+            }
+          </p>
+          <button mat-flat-button type="button" class="account__action" (click)="openPassword()">
+            {{ hasPassword() ? 'Zmień hasło' : 'Ustaw hasło' }}
+          </button>
+        }
+      }
+      <!-- The live region is always there, so a message put into it is announced. -->
+      <div role="status">
+        @if (passwordMessage(); as message) {
+          <p class="st-notice st-notice--success account__notice">{{ message }}</p>
+        }
+      </div>
+    </section>
+
     <section class="account__section" aria-labelledby="account-delete-title">
       <h2 id="account-delete-title" class="account__section-title">Usuń konto</h2>
       <p class="account__text">
         Usunięcie konta jest natychmiastowe i nieodwracalne. Razem z kontem usuniemy wszystkie Twoje
         subskrypcje, własne kategorie, limity i ustawienia.
       </p>
-      <button mat-flat-button type="button" class="account__delete" (click)="confirmDelete()">
+      <button mat-flat-button type="button" class="account__action" (click)="confirmDelete()">
         Usuń konto
       </button>
     </section>

@@ -15,6 +15,27 @@
   }
 }
 
+// The choice between the e-mail link and the password: two equal halves of the form's width. The
+// 12px under it, with the form's 4px gap, leave the same 16px as under a notice.
+.st-form__toggle {
+  margin-bottom: 12px;
+
+  .mat-button-toggle {
+    flex: 1 1 0;
+  }
+}
+
+// The label of the second field stands half above its frame, so the hint of the first one needs
+// more room: 8px with the form's 4px gap give the 12px of the account's password dialog.
+.st-form app-password-field + app-password-field {
+  margin-top: 8px;
+}
+
+// A sentence between the fields, in the form's own rhythm instead of the browser's margins.
+.st-form__text {
+  margin: 0;
+}
+
 // mat-checkbox has no mat-error; this text sits under the checkbox label and is linked to it
 // through aria-describedby. The indent matches the checkbox touch target, so it lines up with the
 // label; the negative top margin cancels the touch target's empty space under the box, so the
