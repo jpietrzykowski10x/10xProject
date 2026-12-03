@@ -50,7 +50,7 @@ Osoby korzystające z wielu subskrypcji i wielu kart tracą kontrolę nad cyklic
 | S-20 | configurable-budget-alert-thresholds | ustawić własne progi alertu budżetowego zamiast stałych 80% i 100%                                     | —             | FR-017   | done |
 | S-21 | periodic-alert-summary-email         | dostawać okresowy e-mail, gdy któryś alert (duplikaty w kategorii, budżet) jest aktywny                | S-20          | FR-015   | done |
 | S-22 | password-sign-in                     | założyć konto z hasłem albo ustawić hasło i logować się e-mailem i hasłem obok magic linku            | —             | FR-003   | done |
-| S-23 | password-lockout-and-self-unlock     | po kilku nieudanych próbach hasła konto się blokuje, a właściciel odblokowuje je linkiem z maila       | S-22          | FR-003   | proposed |
+| S-23 | password-lockout-and-self-unlock     | po 3 nieudanych próbach hasła blokuje się logowanie hasłem, a właściciel odblokowuje je linkiem z maila | S-22          | FR-003   | planning |
 
 ## Streams
 
@@ -133,17 +133,17 @@ Brak w M-3. Każda warstwa jest `present`; przechowywanie haseł wchodzi w pierw
 
 ### S-23: Blokada po nieudanych próbach hasła i samoobsługowe odblokowanie
 
-- **Outcome:** po kilku nieudanych próbach hasła konto zostaje zablokowane (mechanizm blokady z S-09), właściciel dostaje mail z linkiem odblokowującym i odblokowuje je sam, bez administratora.
+- **Outcome:** po 3 nieudanych próbach hasła blokuje się logowanie hasłem (link z maila i sesje działają dalej), a właściciel zdejmuje blokadę sam, logując się linkiem z maila, bez administratora.
 - **Change ID:** password-lockout-and-self-unlock
 - **PRD refs:** FR-003
 - **Prerequisites:** S-22
 - **Parallel with:** S-19, S-20, S-21
 - **Blockers:** —
 - **Unknowns:**
-  - Liczba prób i okno czasowe przed blokadą oraz czy odblokowanie linkiem obejmuje też blokadę nałożoną przez administratora (raczej nie)? — Owner: user (przy `/10x-plan`). Block: no.
+  - ~~Liczba prób i okno czasowe przed blokadą oraz czy odblokowanie linkiem obejmuje też blokadę nałożoną przez administratora?~~ Rozstrzygnięte 2026-12-03: 3 próby, 15 minut od pierwszej pomyłki, blokada nie mija sama; blokady administratora link nie zdejmuje.
 - **Zakres z przeglądu S-22 (F4):** limit prób obejmuje też zgadywanie obecnego hasła w `PUT /account/password`, nie tylko `POST /auth/sign-in`.
-- **Risk:** Decyzja z 2026-11-21: blokada przez `is_active = false`, więc dotyka także magic linku i sesji; zgadujący może celowo blokować cudze konto, więc link odblokowujący i limit maili o blokadzie (najwyżej raz na godzinę) są częścią slice'u, nie dodatkiem.
-- **Status:** proposed
+- **Risk:** Decyzja z 2026-12-03 (zastępuje tę z 2026-11-21 o `is_active = false`): blokujemy tylko logowanie hasłem, bo zgadujący może celowo blokować cudze konto. Zablokowane logowanie nie może zdradzać, czy hasło było dobre ani czy konto istnieje, a próby równoczesne nie mogą ominąć limitu.
+- **Status:** planning
 
 ## Backlog Handoff
 

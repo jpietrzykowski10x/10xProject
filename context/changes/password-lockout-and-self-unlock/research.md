@@ -13,6 +13,8 @@ last_updated_by: Claude (Opus 5.5)
 
 # Research: S-23 — blokada po nieudanych próbach hasła i samoobsługowe odblokowanie
 
+> **Uzupełnienie 2026-12-03 (po S-22, kod `953407b`) jest na końcu i ma pierwszeństwo.** Część główna opisuje kod sprzed S-22 i blokadę całego konta (wariant B), który właściciel odrzucił.
+
 **Date**: 2026-12-02, wieczór (Europe/Warsaw)
 **Researcher**: Claude (Opus 5.5) z właścicielem
 **Git Commit**: `68c7032` (`origin/main`; S-22 jeszcze niezbudowane)
@@ -24,8 +26,7 @@ last_updated_by: Claude (Opus 5.5)
 Na czym S-23 może zbudować blokadę konta po kilku nieudanych próbach hasła (mechanizm S-09, `is_active = false`)
 i odblokowanie linkiem z maila bez administratora, i co musi rozstrzygnąć plan. Ryzyko: blokada wyłącza też magic link
 i sesje, a zgadujący może celowo blokować cudze konto, więc link odblokowujący i mail o blokadzie najwyżej raz na
-godzinę są częścią slice'u. Wejście: research S-22 `context/changes/password-sign-in/research.md` (gałąź
-`change/password-sign-in`) — przepływ sesji, odmowy, brak limitów w API, wybór biblioteki hasha.
+godzinę są częścią slice'u. Wejście: research S-22 `context/archive/2026-12-02-password-sign-in/research.md` — przepływ sesji, odmowy, brak limitów w API, wybór biblioteki hasha.
 
 ## Summary
 
@@ -129,7 +130,7 @@ godzinę są częścią slice'u. Wejście: research S-22 `context/changes/passwo
 
 ## Related Research
 
-- `context/changes/password-sign-in/research.md` (gałąź `change/password-sign-in`) — S-22, podstawa tego slice'u.
+- `context/archive/2026-12-02-password-sign-in/research.md` — S-22, podstawa tego slice'u.
 - `context/archive/2026-11-21-admin-account-management/research.md` — blokada kont S-09.
 
 ## Open Questions
@@ -144,3 +145,43 @@ Decyzje właściciela przy `/10x-plan` (po planie S-22):
 6. **Audyt:** czy samoblokada i samoodblokowanie trafiają do `admin_audit` (nowe akcje, aktor `null` albo konto) i czy panel admina pokazuje pochodzenie blokady.
 7. **Kod odmowy i alarm:** `password_*`/`unlock_*` logowane bez alarmu czy z alarmem (ryzyko maili do operatora wywoływanych z zewnątrz).
 8. **Dokumenty do aktualizacji:** PRD (FR-002, Access Control), `glossary.md`, `domain-distillation.md`, `backend-patterns.md:58`, `test-plan.md` (ryzyko #6 albo nowe), `CLAUDE.md` (akapit S-09 i lista tras `Client`).
+
+## Uzupełnienie 2026-12-03: kod po S-22 i decyzje właściciela
+
+### Decyzje właściciela
+
+- **Wariant A:** blokujemy tylko logowanie hasłem. Link z maila i sesje działają dalej, a zalogowanie linkiem zdejmuje blokadę. `user.is_active` się nie zmienia, więc nie trzeba tabeli tokenów, strony odblokowania ani zmian w panelu admina. Zmienia to decyzję z 2026-11-21.
+- **3 nieudane próby** w ciągu **15 minut od pierwszej pomyłki**; potem liczenie zaczyna się od nowa.
+- Zerują się tylko błędy sprzed blokady. Sama blokada nie mija z czasem: zdejmuje ją zalogowanie linkiem.
+- Zablokowane logowanie pokazuje ten sam tekst co złe hasło, z radą „Możesz zalogować się linkiem z maila”.
+- Mail o blokadzie najwyżej raz na godzinę: jak się odblokować, a jeśli to nie właściciel próbował, rada zmiany hasła.
+- Blokady nałożonej przez administratora link nie zdejmuje.
+
+### Nowe ryzyka
+
+1. **Blokada nie zatrzyma zgadywania.** `AuthService.signIn` na zablokowanym koncie daje 401 po złym haśle,
+   a 403 po dobrym (`auth.service.ts:319-340`). Napastnik może zgadywać dalej i po 403 poznać hasło.
+   Po odblokowaniu użyje go. Przy blokadzie po próbach odpowiedź musi być taka sama dla dobrego i złego hasła.
+2. **Równoczesne próby omijają limit.** Argon2 działa przed blokadą wiersza. Próbę trzeba zaliczyć
+   atomowo przed sprawdzeniem hasła, a nie dopiero po błędzie.
+3. **Licznik może zdradzić, czy konto istnieje.** Zapis tylko dla istniejących kont zmienia czas odpowiedzi,
+   a inna odpowiedź po N próbach zdradza konto. Dziś nieznany adres i złe hasło są nie do odróżnienia.
+4. **Każdy może zablokować cudze konto,** jeśli zna adres. Przy `is_active = false` ofiara traci też
+   link i sesje (`block()` kończy je), wypada też z zadań i maili. `request-link` i `register` odpowiadają 403,
+   więc widać, że adres jest zablokowany.
+5. **Obecne hasło na stronie konta** też trzeba liczyć (`account-password.service.ts`, `set`).
+   `block()` wylogowałby wtedy także bieżącą sesję.
+
+### Co się zmieniło względem researchu
+
+- Trasa hasła istnieje: `POST /auth/sign-in`; złe hasło celowo nie zostawia linii `Denials`.
+- Bramka maili jest już ogólna: `sendMailOnce` z typem, kontem i odstępem. Nowy typ trzeba dodać do
+  `RateLimitedMail` i do nazwy w `logMailSkipped`.
+- Doszły typy maili `ACCOUNT_EXISTS` i `PASSWORD_CHANGED`; żaden nie dociera do zablokowanego konta.
+- Konto z hasłem ma zawsze potwierdzony adres, więc blokada nie kasuje oczekującego hasła z rejestracji.
+- Licznik powinny zerować: udane logowanie hasłem, użycie linku i ustawienie hasła.
+- Wzór strony z tokenem to `verify-link` + `auth/sign-in-completion.ts`; formularze hasła używają `accountBlockedContact`.
+- Ryzyko w planie testów to teraz #8 (hasła), nie tylko #6.
+- Numery linii w `auth.service.ts` i `mail.types.ts` są nieaktualne.
+
+W wariancie A ryzyko 4 dotyczy tylko logowania hasłem: kto zna adres, może je zablokować, ale właściciel wchodzi linkiem.
