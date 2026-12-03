@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, signal, viewChild } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatIconButton } from '@angular/material/button';
 import { MatError, MatFormField, MatHint, MatLabel, MatSuffix } from '@angular/material/form-field';
@@ -31,8 +31,16 @@ export class PasswordField {
   readonly label = input.required<string>();
   readonly autocomplete = input.required<'current-password' | 'new-password'>();
   readonly hint = input('');
+  // While the form is being sent.
+  readonly readonly = input(false);
+
+  private readonly textInput = viewChild.required(MatInput);
 
   protected readonly visible = signal(false);
+
+  focus(): void {
+    this.textInput().focus();
+  }
 
   protected lengthMessage(): string {
     const { min, max } = this.control().getError('passwordLength') as { min: number; max: number };

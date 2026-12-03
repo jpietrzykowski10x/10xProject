@@ -5,7 +5,8 @@ import {
   type ValidatorFn,
 } from '@angular/forms';
 
-// Must match PASSWORD_MIN_LENGTH and PASSWORD_MAX_LENGTH in backend-subtracker/src/auth/password-policy.ts.
+// Must match PASSWORD_MIN_LENGTH and PASSWORD_MAX_LENGTH in backend-subtracker/src/auth/password-policy.ts;
+// pinned by backend-subtracker/test/contract/password.contract.spec.ts.
 export const PASSWORD_MIN_LENGTH = 12;
 export const PASSWORD_MAX_LENGTH = 50;
 
@@ -49,4 +50,10 @@ export function samePassword(password: () => string): ValidatorFn {
 export function notBannedPassword(banned: () => string | null): ValidatorFn {
   return (control: AbstractControl<string>): ValidationErrors | null =>
     control.value !== '' && control.value === banned() ? { bannedPassword: true } : null;
+}
+
+// The current password the API has just refused; any other value clears the error.
+export function notWrongPassword(wrong: () => string | null): ValidatorFn {
+  return (control: AbstractControl<string>): ValidationErrors | null =>
+    control.value !== '' && control.value === wrong() ? { wrongPassword: true } : null;
 }

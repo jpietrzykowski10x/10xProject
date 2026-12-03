@@ -2,6 +2,7 @@ import { FormControl } from '@angular/forms';
 import {
   newPasswordValidators,
   notBannedPassword,
+  notWrongPassword,
   samePassword,
   signInPasswordValidators,
 } from './password-validators';
@@ -80,5 +81,13 @@ describe('notBannedPassword', () => {
     });
     expect(errors('password1235', [notBannedPassword(() => 'password1234')])).toBeNull();
     expect(errors('password1234', [notBannedPassword(() => null)])).toBeNull();
+  });
+});
+
+describe('notWrongPassword', () => {
+  it('refuses only the value the API refused', () => {
+    expect(errors('stare', [notWrongPassword(() => 'stare')])).toEqual({ wrongPassword: true });
+    expect(errors('inne', [notWrongPassword(() => 'stare')])).toBeNull();
+    expect(errors('stare', [notWrongPassword(() => null)])).toBeNull();
   });
 });
