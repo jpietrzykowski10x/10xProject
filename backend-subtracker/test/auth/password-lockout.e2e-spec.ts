@@ -150,13 +150,36 @@ describe('Password lockout (e2e)', () => {
     });
 
     it('keeps a lock however long ago it was set', async () => {
-      const { address } = await accountWithPassword();
+      const { address, hash } = await accountWithPassword();
       await failTimes(address, 3);
       await firstFailureAgo(address, 30 * 24 * 60 * 60);
+      const verify = vi.spyOn(argon2, 'verify');
 
       await postSignIn(address, PASSWORD).expect(401);
 
       expect(await isLocked(address)).toBe(true);
+      // The real hash is not even checked.
+      expect(verify).toHaveBeenCalledOnce();
+      expect(verify.mock.calls[0][0]).not.toBe(hash);
+    });
+
+    it('does not lock a password changed during the third check', async () => {
+      const { address } = await accountWithPassword();
+      await failTimes(address, 2);
+      const newHash = await hashPassword(WRONG_PASSWORD);
+      const verify = argon2.verify;
+      vi.spyOn(argon2, 'verify').mockImplementationOnce(async (hash, plain) => {
+        const matches = await verify(hash, plain);
+        await repository(User).update(
+          { email: address },
+          { passwordHash: newHash },
+        );
+        return matches;
+      });
+
+      await failTimes(address, 1);
+
+      expect(await isLocked(address)).toBe(false);
     });
 
     it('waits a minute longer after three attempts that did not lock', async () => {

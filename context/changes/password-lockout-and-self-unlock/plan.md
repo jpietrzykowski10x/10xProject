@@ -280,17 +280,17 @@ Nowe kolumny mają wartości domyślne albo są nullable, więc obecne konta dzi
 
 #### Automated
 
-- [x] 1.1 e2e: trzeci błąd w ciągu 15 minut od pierwszego blokuje hasło; dwa błędy i dobre hasło zerują licznik
-- [x] 1.2 e2e: błąd po 15 minutach od pierwszego zaczyna liczenie od nowa, a nałożona blokada nie mija
-- [x] 1.3 e2e: po blokadzie dobre hasło, złe hasło i nieznany adres dają identyczne 401, każde po jednym sprawdzeniu argon2
-- [x] 1.4 e2e: przy wielu równoczesnych próbach najwyżej 3 dostają sprawdzenie prawdziwego hasha
-- [x] 1.5 e2e: po blokadzie działają otwarte sesje i link; użycie linku zdejmuje blokadę, a blokady administratora nie
-- [x] 1.6 e2e: konto zablokowane przez administratora po 3 próbach odpowiada 401 także na dobre hasło
-- [x] 1.7 e2e: mail `PASSWORD_LOCKED` wychodzi najwyżej raz na godzinę, także przy równoczesnych próbach, i nie zatrzymuje innych maili
-- [x] 1.8 e2e: przy blokadzie jest jedna linia logu z id konta, bez adresu i hasła; złe hasło nie zostawia linii `Denials`
-- [x] 1.9 Migracja wchodzi na `subtracker-db`, a ponowne `migration:generate` zgłasza brak zmian
-- [x] 1.10 `npm test`, `npm run test:e2e` i `npm run lint` przechodzą po fazie 1
-- [x] 1.11 e2e: po 3 zajętych próbach bez blokady nowe liczenie rusza dopiero po 16 minutach; trzecia próba, która kończy się błędem po upływie 15 minut, nadal blokuje
+- [x] 1.1 e2e: trzeci błąd w ciągu 15 minut od pierwszego blokuje hasło; dwa błędy i dobre hasło zerują licznik — 21bc138
+- [x] 1.2 e2e: błąd po 15 minutach od pierwszego zaczyna liczenie od nowa, a nałożona blokada nie mija — 21bc138
+- [x] 1.3 e2e: po blokadzie dobre hasło, złe hasło i nieznany adres dają identyczne 401, każde po jednym sprawdzeniu argon2 — 21bc138
+- [x] 1.4 e2e: przy wielu równoczesnych próbach najwyżej 3 dostają sprawdzenie prawdziwego hasha — 21bc138
+- [x] 1.5 e2e: po blokadzie działają otwarte sesje i link; użycie linku zdejmuje blokadę, a blokady administratora nie — 21bc138
+- [x] 1.6 e2e: konto zablokowane przez administratora po 3 próbach odpowiada 401 także na dobre hasło — 21bc138
+- [x] 1.7 e2e: mail `PASSWORD_LOCKED` wychodzi najwyżej raz na godzinę, także przy równoczesnych próbach, i nie zatrzymuje innych maili — 21bc138
+- [x] 1.8 e2e: przy blokadzie jest jedna linia logu z id konta, bez adresu i hasła; złe hasło nie zostawia linii `Denials` — 21bc138
+- [x] 1.9 Migracja wchodzi na `subtracker-db`, a ponowne `migration:generate` zgłasza brak zmian — 21bc138
+- [x] 1.10 `npm test`, `npm run test:e2e` i `npm run lint` przechodzą po fazie 1 — 21bc138
+- [x] 1.11 e2e: po 3 zajętych próbach bez blokady nowe liczenie rusza dopiero po 16 minutach; trzecia próba, która kończy się błędem po upływie 15 minut, nadal blokuje — 21bc138
 
 ### Phase 2: API: strona Konto
 
