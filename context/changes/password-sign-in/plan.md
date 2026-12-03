@@ -506,9 +506,9 @@ Nowe kolumny są nullable albo mają wartość domyślną, więc obecne konta i 
 
 #### Automated
 
-- [x] 6.1 Testy komponentów (`npm run test:ci`): panel z hasłem i bez, okno w obu wariantach, każdy kod błędu, 409, sukces
-- [x] 6.2 `npm run build` frontu przechodzi po fazie 6
-- [x] 6.6 Test zgodności w `backend-subtracker/test/contract/`: limity 12 i 50 oraz kody błędów hasła są takie same w API i na froncie
+- [x] 6.1 Testy komponentów (`npm run test:ci`): panel z hasłem i bez, okno w obu wariantach, każdy kod błędu, 409, sukces — 447ecd6
+- [x] 6.2 `npm run build` frontu przechodzi po fazie 6 — 447ecd6
+- [x] 6.6 Test zgodności w `backend-subtracker/test/contract/`: limity 12 i 50 oraz kody błędów hasła są takie same w API i na froncie — 447ecd6
 
 #### Manual
 
