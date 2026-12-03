@@ -33,7 +33,7 @@ const STARTS_AGAIN = `(password_attempts_since IS NULL OR ${inThePast(PASSWORD_A
 const HAS_FREE_ATTEMPT = `(failed_password_attempts < ${PASSWORD_ATTEMPT_LIMIT} OR password_attempts_since IS NULL OR ${inThePast(PASSWORD_ATTEMPT_WINDOW + PASSWORD_ATTEMPT_GRACE)})`;
 
 // The limit of failed passwords of an account: claim, then the slow check outside any transaction,
-// then fail or reset.
+// then fail, succeed or reset.
 @Injectable()
 export class PasswordAttemptsService {
   private readonly logger = new Logger(PasswordAttemptsService.name);
@@ -48,9 +48,13 @@ export class PasswordAttemptsService {
   }
 
   // One UPDATE, so parallel requests cannot share an attempt. null means there is nothing to check:
-  // no account, no password, a locked password or no free attempt.
-  async claim(userId: string): Promise<PasswordAttempt | null> {
-    const claimed = await this.dataSource
+  // no account, no password, a locked password or no free attempt; with `expectedHash` also a
+  // password changed since the caller read it.
+  async claim(
+    userId: string,
+    expectedHash?: string,
+  ): Promise<PasswordAttempt | null> {
+    const query = this.dataSource
       .createQueryBuilder()
       .update(User)
       .set({
@@ -63,8 +67,11 @@ export class PasswordAttemptsService {
         `id = :userId AND password_hash IS NOT NULL AND NOT password_locked AND ${HAS_FREE_ATTEMPT}`,
         { userId },
       )
-      .returning('failed_password_attempts, password_hash')
-      .execute();
+      .returning('failed_password_attempts, password_hash');
+    if (expectedHash !== undefined) {
+      query.andWhere('password_hash = :expectedHash', { expectedHash });
+    }
+    const claimed = await query.execute();
     const [row] = claimed.raw as ClaimedRow[];
     return row === undefined
       ? null
@@ -110,6 +117,20 @@ export class PasswordAttemptsService {
       interval: PASSWORD_LOCKED_MAIL_INTERVAL,
     });
     return true;
+  }
+
+  // For a right password that does not end in a transaction with reset yet: clears the count, unless
+  // the password has been locked or changed since the check. Whether it did.
+  async succeed(userId: string, attempt: PasswordAttempt): Promise<boolean> {
+    const cleared = await this.dataSource.getRepository(User).update(
+      {
+        id: userId,
+        passwordHash: attempt.passwordHash,
+        passwordLocked: false,
+      },
+      { failedPasswordAttempts: 0, passwordAttemptsSince: null },
+    );
+    return cleared.affected === 1;
   }
 
   // In the transaction of the caller, which has locked the user row.

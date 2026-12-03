@@ -296,14 +296,14 @@ Nowe kolumny mają wartości domyślne albo są nullable, więc obecne konta dzi
 
 #### Automated
 
-- [ ] 2.1 e2e: błędy z logowania i ze strony Konto liczą się razem; po blokadzie strona Konto daje `password_locked` także dla dobrego hasła, a sesja działa
-- [ ] 2.2 e2e: brak obecnego hasła i zakazane nowe hasło nie nakładają blokady
-- [ ] 2.3 e2e: przy blokadzie sesja z linku młodsza niż 15 minut ustawia nowe hasło i zdejmuje blokadę; nowe hasło działa
-- [ ] 2.4 e2e: równoczesne zmiany z błędnym hasłem nie omijają limitu
-- [ ] 2.5 Test zgodności kodów w `backend-subtracker/test/contract/` obejmuje `password_locked`
-- [ ] 2.6 `npm test`, `npm run test:e2e` i `npm run lint` przechodzą po fazie 2
-- [ ] 2.7 e2e: blokada nałożona w trakcie zmiany z dobrym obecnym hasłem daje `password_locked` i zostaje; hasło zmienione w trakcie daje 409 bez zużycia próby
-- [ ] 2.8 `npm run test:ci` i `npm run build` frontu przechodzą po fazie 2
+- [x] 2.1 e2e: błędy z logowania i ze strony Konto liczą się razem; po blokadzie strona Konto daje `password_locked` także dla dobrego hasła, a sesja działa
+- [x] 2.2 e2e: brak obecnego hasła i zakazane nowe hasło nie nakładają blokady
+- [x] 2.3 e2e: przy blokadzie sesja z linku młodsza niż 15 minut ustawia nowe hasło i zdejmuje blokadę; nowe hasło działa
+- [x] 2.4 e2e: równoczesne zmiany z błędnym hasłem nie omijają limitu
+- [x] 2.5 Test zgodności kodów w `backend-subtracker/test/contract/` obejmuje `password_locked`
+- [x] 2.6 `npm test`, `npm run test:e2e` i `npm run lint` przechodzą po fazie 2
+- [x] 2.7 e2e: blokada nałożona w trakcie zmiany z dobrym obecnym hasłem daje `password_locked` i zostaje; hasło zmienione w trakcie daje 409 bez zużycia próby
+- [x] 2.8 `npm run test:ci` i `npm run build` frontu przechodzą po fazie 2
 
 ### Phase 3: Ekrany, testy w przeglądarce i dokumenty
 
