@@ -492,9 +492,9 @@ Nowe kolumny są nullable albo mają wartość domyślną, więc obecne konta i 
 
 #### Automated
 
-- [ ] 5.1 Testy komponentów (`npm run test:ci`): tryby, walidacja, 401, 403, `password_banned`, odrzucone ciasteczko, żądanie bez pola powtórzenia
-- [ ] 5.2 Test: hasło nie trafia do `ErrorReporter` ani do adresu strony
-- [ ] 5.3 `npm run build` frontu przechodzi po fazie 5
+- [x] 5.1 Testy komponentów (`npm run test:ci`): tryby, walidacja, 401, 403, `password_banned`, odrzucone ciasteczko, żądanie bez pola powtórzenia
+- [x] 5.2 Test: hasło nie trafia do `ErrorReporter` ani do adresu strony
+- [x] 5.3 `npm run build` frontu przechodzi po fazie 5
 
 #### Manual
 

@@ -13,6 +13,8 @@ export interface RegisterRequest {
   email: string;
   confirmedAdult: boolean;
   acceptedPrivacyPolicy: boolean;
+  // Absent means an account that signs in with links only.
+  password?: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -34,6 +36,11 @@ export class AuthService {
 
   verify(token: string): Observable<AuthUser> {
     return this.http.post<AuthUser>(`${this.apiUrl}/verify`, { token });
+  }
+
+  // S-22: 401 for any wrong pair, 403 account_blocked only with the right password.
+  signIn(email: string, password: string): Observable<AuthUser> {
+    return this.http.post<AuthUser>(`${this.apiUrl}/sign-in`, { email, password });
   }
 
   // Not /auth/me: its 401 for a signed-out visitor would show as an error in the browser console.

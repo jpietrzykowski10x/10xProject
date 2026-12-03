@@ -1,6 +1,6 @@
 <app-public-layout>
-  <!-- Same column title as the sign-in page, so the step from the e-mail link feels continuous. -->
-  <h1 layoutAside>Logowanie</h1>
+  <!-- A sign-in link has the same column title as the sign-in page, so the step from the e-mail link feels continuous. -->
+  <h1 layoutAside>{{ activation ? 'Aktywacja konta' : 'Logowanie' }}</h1>
 
   <h2>Ostatni krok</h2>
 
@@ -27,7 +27,14 @@
       }
     </p>
   } @else {
-    <p>Kliknij przycisk, aby się zalogować.</p>
+    @if (activation) {
+      <p>
+        Kliknij przycisk, aby aktywować konto. W ten sposób włączasz hasło podane przy rejestracji.
+        Jeśli to nie Ty, zamknij tę stronę.
+      </p>
+    } @else {
+      <p>Kliknij przycisk, aby się zalogować.</p>
+    }
 
     @if (state() === 'unavailable') {
       <p class="st-notice st-notice--error" role="alert">
@@ -36,14 +43,15 @@
     }
 
     <button mat-flat-button type="button" [disabled]="state() === 'sending'" (click)="signIn()">
-      Zaloguj
+      {{ activation ? 'Aktywuj konto' : 'Zaloguj' }}
     </button>
 
     <section class="public-note">
       <h2>Dlaczego trzeba kliknąć</h2>
       <p>
-        Programy pocztowe same otwierają linki, żeby sprawdzić, czy są bezpieczne. Logowanie
-        przyciskiem sprawia, że nie zużyją linku za Ciebie.
+        Programy pocztowe same otwierają linki, żeby sprawdzić, czy są bezpieczne.
+        {{ activation ? 'Aktywacja' : 'Logowanie' }} przyciskiem sprawia, że nie zużyją linku za
+        Ciebie.
       </p>
     </section>
   }

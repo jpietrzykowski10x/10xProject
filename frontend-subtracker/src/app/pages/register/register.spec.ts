@@ -3,8 +3,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HarnessLoader } from '@angular/cdk/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { MatButtonHarness } from '@angular/material/button/testing';
+import { MatButtonToggleHarness } from '@angular/material/button-toggle/testing';
 import { MatCheckboxHarness } from '@angular/material/checkbox/testing';
 import { MatFormFieldHarness } from '@angular/material/form-field/testing';
 import { MatInputHarness } from '@angular/material/input/testing';
@@ -199,5 +200,152 @@ describe('Register unknown error', () => {
     expect(alertCount()).toBe(1);
     expect(report).toHaveBeenCalledTimes(1);
     expect(report).toHaveBeenCalledWith('Register', expect.anything());
+  });
+});
+
+// The oracle is the plan of S-22 and the API contract of POST /auth/register: an optional
+// `password` of 12–50 characters, sent only in the password mode, the repeated one never; a common
+// password answers 400 `password_banned`.
+describe('Register with a password', () => {
+  const PASSWORD = 'bardzo-dobre-haslo';
+
+  async function field(label: string): Promise<MatFormFieldHarness> {
+    return loader.getHarness(MatFormFieldHarness.with({ floatingLabelText: label }));
+  }
+
+  async function type(label: string, value: string): Promise<void> {
+    const input = await (await field(label)).getControl(MatInputHarness);
+    await input?.setValue(value);
+  }
+
+  async function choose(text: string): Promise<void> {
+    await (await loader.getHarness(MatButtonToggleHarness.with({ text }))).check();
+  }
+
+  async function fillPassword(password: string, repeated = password): Promise<void> {
+    await createRegister();
+    await choose('Hasło');
+    await typeEmail(EMAIL);
+    await type('Hasło', password);
+    await type('Powtórz hasło', repeated);
+    await check(ADULT);
+    await check(PRIVACY_POLICY);
+  }
+
+  afterEach(() => {
+    expect(JSON.stringify(report.mock.calls)).not.toContain(PASSWORD);
+    expect(TestBed.inject(Router).url).not.toContain(PASSWORD);
+  });
+
+  it('sends the password without the repeated one and shows the general message', async () => {
+    await fillPassword(PASSWORD);
+    await save();
+
+    const request = httpTesting.expectOne({ method: 'POST', url: REGISTER_URL });
+    expect(request.request.body).toEqual({
+      email: EMAIL,
+      confirmedAdult: true,
+      acceptedPrivacyPolicy: true,
+      password: PASSWORD,
+    });
+    request.flush(null);
+    await fixture.whenStable();
+    expect(host().querySelector('[role="status"]')?.textContent).toContain('Sprawdź skrzynkę');
+  });
+
+  it('sends no password after a change to the link, keeping the rest of the form', async () => {
+    await fillPassword('krótkie', 'inne');
+    await choose('Link z maila');
+    await save();
+
+    const request = httpTesting.expectOne({ method: 'POST', url: REGISTER_URL });
+    expect(request.request.body).toEqual({
+      email: EMAIL,
+      confirmedAdult: true,
+      acceptedPrivacyPolicy: true,
+    });
+    request.flush(null);
+  });
+
+  it('clears both passwords when the way changes', async () => {
+    await fillPassword(PASSWORD);
+    await choose('Link z maila');
+    await choose('Hasło');
+
+    for (const label of ['Hasło', 'Powtórz hasło']) {
+      const input = await (await field(label)).getControl(MatInputHarness);
+      expect(await input?.getValue()).toBe('');
+    }
+  });
+
+  it.each([11, 51])('refuses a password of %i characters', async (length) => {
+    await fillPassword('a'.repeat(length));
+    await save();
+
+    httpTesting.expectNone({ method: 'POST', url: REGISTER_URL });
+    expect(await (await field('Hasło')).hasErrors()).toBe(true);
+    expect(await (await field('Powtórz hasło')).hasErrors()).toBe(false);
+  });
+
+  it.each([12, 50])('accepts a password of %i characters', async (length) => {
+    await fillPassword('a'.repeat(length));
+    await save();
+
+    httpTesting.expectOne({ method: 'POST', url: REGISTER_URL }).flush(null);
+  });
+
+  it('refuses a different repeated password, also when the first one changes later', async () => {
+    await fillPassword(PASSWORD);
+    await type('Hasło', `${PASSWORD}!`);
+    await save();
+
+    httpTesting.expectNone({ method: 'POST', url: REGISTER_URL });
+    expect(await (await field('Powtórz hasło')).hasErrors()).toBe(true);
+
+    await type('Hasło', PASSWORD);
+    expect(await (await field('Powtórz hasło')).hasErrors()).toBe(false);
+  });
+
+  it('shows a common password at the field until its value changes', async () => {
+    await fillPassword(PASSWORD);
+    await save();
+    httpTesting
+      .expectOne({ method: 'POST', url: REGISTER_URL })
+      .flush(
+        { statusCode: 400, code: 'password_banned' },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await fixture.whenStable();
+
+    expect(await (await field('Hasło')).hasErrors()).toBe(true);
+    expect(alertCount()).toBe(0);
+    expect(report).not.toHaveBeenCalled();
+    await save();
+    httpTesting.expectNone({ method: 'POST', url: REGISTER_URL });
+
+    await type('Hasło', `${PASSWORD}2`);
+    await type('Powtórz hasło', `${PASSWORD}2`);
+    expect(await (await field('Hasło')).hasErrors()).toBe(false);
+    await save();
+    httpTesting.expectOne({ method: 'POST', url: REGISTER_URL }).flush(null);
+  });
+
+  it('reports an unknown error without the password', async () => {
+    await fillPassword(PASSWORD);
+    await save();
+    httpTesting
+      .expectOne({ method: 'POST', url: REGISTER_URL })
+      .flush('Internal Server Error', { status: 500, statusText: 'Internal Server Error' });
+    await fixture.whenStable();
+
+    expect(alertCount()).toBe(1);
+    expect(report).toHaveBeenCalledExactlyOnceWith('Register', expect.anything());
+  });
+
+  it('marks both fields as a new password for the password manager', async () => {
+    await createRegister();
+    await choose('Hasło');
+
+    expect(host().querySelectorAll('input[autocomplete="new-password"]')).toHaveLength(2);
   });
 });

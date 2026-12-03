@@ -202,3 +202,54 @@ describe('VerifyLink unknown error', () => {
     expect(report).toHaveBeenCalledWith('VerifyLink', expect.anything());
   });
 });
+
+// The oracle is the plan of S-22: `activation=password` in the fragment (backend mail templates)
+// warns that the click turns on the password given at registration; any other link looks as before.
+// The API gets the token alone either way.
+describe('VerifyLink activation', () => {
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  async function open(fragment: string): Promise<HTMLElement> {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'auth/verify', component: VerifyLink }]),
+      ],
+    });
+    const harness = await RouterTestingHarness.create(`/auth/verify#${fragment}`);
+    return harness.routeNativeElement as HTMLElement;
+  }
+
+  const button = (host: HTMLElement) => host.querySelector('button') as HTMLButtonElement;
+
+  it('warns before turning on the password and sends the token', async () => {
+    const host = await open('token=abc&activation=password');
+
+    expect(host.querySelector('h1')?.textContent).toBe('Aktywacja konta');
+    expect(button(host).textContent?.trim()).toBe('Aktywuj konto');
+    const text = host.textContent?.replace(/\s+/g, ' ');
+    expect(text).toContain('włączasz hasło podane przy rejestracji');
+    expect(text).toContain('Jeśli to nie Ty, zamknij tę stronę');
+
+    button(host).click();
+    const request = TestBed.inject(HttpTestingController).expectOne({
+      method: 'POST',
+      url: `${environment.apiUrl}/auth/verify`,
+    });
+    expect(request.request.body).toEqual({ token: 'abc' });
+  });
+
+  it.each(['token=abc', 'token=abc&activation=other'])(
+    'signs in as before for %s',
+    async (link) => {
+      const host = await open(link);
+
+      expect(host.querySelector('h1')?.textContent).toBe('Logowanie');
+      expect(button(host).textContent?.trim()).toBe('Zaloguj');
+      expect(host.textContent).not.toContain('hasło');
+    },
+  );
+});
