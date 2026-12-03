@@ -23,7 +23,13 @@
            to the input through aria-describedby. -->
       <mat-form-field>
         <mat-label>Adres e-mail</mat-label>
-        <input matInput type="email" autocomplete="email" formControlName="email" />
+        <!-- A password manager pairs a password with the field marked as the username. -->
+        <input
+          matInput
+          type="email"
+          [attr.autocomplete]="mode() === 'password' ? 'username' : 'email'"
+          formControlName="email"
+        />
         <mat-error>Podaj poprawny adres e-mail.</mat-error>
       </mat-form-field>
 

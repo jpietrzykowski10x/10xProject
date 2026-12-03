@@ -242,6 +242,18 @@ describe('VerifyLink activation', () => {
     expect(request.request.body).toEqual({ token: 'abc' });
   });
 
+  it('says where to set the password when the link no longer works', async () => {
+    const host = await open('token=abc&activation=password');
+
+    button(host).click();
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${environment.apiUrl}/auth/verify`)
+      .flush({ statusCode: 401 }, { status: 401, statusText: 'Unauthorized' });
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
+
+    expect(host.textContent?.replace(/\s+/g, ' ')).toContain('ustaw je na stronie konta');
+  });
+
   it.each(['token=abc', 'token=abc&activation=other'])(
     'signs in as before for %s',
     async (link) => {

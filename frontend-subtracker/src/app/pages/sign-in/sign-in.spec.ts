@@ -212,6 +212,15 @@ describe('SignIn with a password', () => {
     request.flush(null);
   });
 
+  it('marks the address as the username only with a password', async () => {
+    const email = () => host().querySelector('input[type="email"]')?.getAttribute('autocomplete');
+    expect(email()).toBe('email');
+
+    await choose('Hasło');
+
+    expect(email()).toBe('username');
+  });
+
   it('keeps the address and clears the password when the way changes', async () => {
     await choose('Hasło');
     await (await input('Adres e-mail')).setValue(EMAIL);

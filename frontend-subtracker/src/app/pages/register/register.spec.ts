@@ -342,6 +342,16 @@ describe('Register with a password', () => {
     expect(report).toHaveBeenCalledExactlyOnceWith('Register', expect.anything());
   });
 
+  it('marks the address as the username only with a password', async () => {
+    const email = () => host().querySelector('input[type="email"]')?.getAttribute('autocomplete');
+    await createRegister();
+    expect(email()).toBe('email');
+
+    await choose('Hasło');
+
+    expect(email()).toBe('username');
+  });
+
   it('marks both fields as a new password for the password manager', async () => {
     await createRegister();
     await choose('Hasło');

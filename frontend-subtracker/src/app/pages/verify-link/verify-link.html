@@ -8,6 +8,13 @@
     <p class="st-notice st-notice--error" role="alert">
       Ten link jest nieprawidłowy, wygasł albo został już użyty.
     </p>
+    @if (activation) {
+      <!-- A plain link confirms the account without the password of the registration. -->
+      <p>
+        Jeśli hasło podane przy rejestracji nie działa, zaloguj się linkiem i ustaw je na stronie
+        konta.
+      </p>
+    }
     <p><a routerLink="/sign-in">Poproś o nowy link</a></p>
   } @else if (state() === 'cookieRejected') {
     <p class="st-notice st-notice--error" role="alert">
