@@ -14,7 +14,7 @@ Hasło można dziś zgadywać bez końca: przy logowaniu (`POST /auth/sign-in`) 
 - Zablokowane logowanie odpowiada tak samo na dobre hasło, złe hasło i nieznany adres.
 - Użycie linku z maila zdejmuje blokadę. Nowe hasło ustawione po zalogowaniu linkiem też.
 - Właściciel dostaje mail o blokadzie, najwyżej raz na godzinę.
-- Zalogowany użytkownik widzi na stronie Konto jasny komunikat o blokadzie.
+- Zalogowany użytkownik widzi jasny komunikat o blokadzie w oknie zmiany hasła, gdy próba zostanie odrzucona.
 
 Dowód: testy automatyczne każdej fazy i lista ręczna fazy 3.
 
@@ -36,6 +36,7 @@ Dowód: testy automatyczne każdej fazy i lista ręczna fazy 3.
 - Zmian w panelu admina i wpisów w `admin_audit`.
 - Logu i alarmu przy każdym złym haśle oraz maila do operatora.
 - Limitu prób według adresu IP i ochrony przed zalewem żądań (ryzyko przyjęte w S-22).
+- Ochrony przed wolnym zgadywaniem: 2 błędy co 15 minut (ok. 192 próby dziennie) nie dają blokady, maila ani logu (ryzyko przyjęte, wynika z limitu).
 - Dodatkowego maila, gdy ktoś znów zablokuje hasło w ciągu tej samej godziny.
 
 ## Implementation Approach
@@ -49,7 +50,8 @@ Jeden serwis liczy próby dla obu tras. Próba jest zajmowana w bazie jednym `UP
 - **Kolejność:** zajęcie próby (osobny `UPDATE`), argon2, potem transakcja z blokadą wiersza `user`. Argon2 nigdy w transakcji.
 - **Odmowa też kosztuje argon2:** gdy próby nie da się zająć, i tak wykonujemy jedno sprawdzenie z hashem zastępczym. Inaczej szybka odpowiedź zdradzi blokadę.
 - **Blokadę nakłada tylko błąd trzeciej próby.** Jeśli inna próba w tym czasie się udała i wyzerowała licznik, blokady nie ma.
-- **Czas tylko z bazy** (`now()`), nie z zegara aplikacji.
+- **Minuta zapasu po trzeciej próbie:** gdy licznik wynosi 3, nowe liczenie rusza dopiero po 16 minutach. Inaczej próba z początku następnego okresu wyzerowałaby licznik, zanim trzeci błąd zdąży nałożyć blokadę.
+- **Czas licznika tylko z bazy** (`now()`), nie z zegara aplikacji.
 
 ## Phase 1: API: blokada logowania hasłem
 
@@ -69,13 +71,13 @@ Logowanie hasłem ma limit prób, blokadę, odblokowanie linkiem, mail i jedną 
 
 #### 2. Liczenie prób
 
-**File**: `src/auth/services/password-attempts.service.ts` (nowy), `src/auth/auth.constants.ts`
+**File**: `src/auth/services/password-attempts.service.ts` (nowy), `src/auth/auth.constants.ts`, `src/auth/auth.module.ts`
 
 **Intent**: Jedno miejsce z regułą „3 próby, 15 minut”.
 
-**Contract**: Stałe `PASSWORD_ATTEMPT_LIMIT = 3` i `PASSWORD_ATTEMPT_WINDOW` (15 minut).
+**Contract**: Stałe `PASSWORD_ATTEMPT_LIMIT = 3`, `PASSWORD_ATTEMPT_WINDOW` (15 minut) i `PASSWORD_ATTEMPT_GRACE` (1 minuta).
 
-- `claim(userId)`: jeden `UPDATE … RETURNING` dla konta z hasłem, bez blokady i z wolną próbą. Gdy od `password_attempts_since` minęło co najmniej 15 minut albo pole jest puste, licznik zaczyna od 1 z nowym czasem; inaczej rośnie o 1, a czas pierwszej próby zostaje. Zwraca numer próby i hash hasła albo `null`.
+- `claim(userId)`: jeden `UPDATE … RETURNING` dla konta z hasłem, bez blokady i z wolną próbą. Gdy od `password_attempts_since` minęło co najmniej 15 minut albo pole jest puste, licznik zaczyna od 1 z nowym czasem; inaczej rośnie o 1, a czas pierwszej próby zostaje. Przy liczniku 3 nie ma wolnej próby, dopóki nie minie 15 minut i minuta zapasu. Zwraca numer próby i hash hasła albo `null`.
 - `fail(userId, attempt, checkedHash)`: przy próbie nr 3 ustawia `password_locked`, o ile licznik nadal wynosi 3, a hash się nie zmienił. Zwraca `true` tylko temu, kto nałożył blokadę.
 - `reset(manager, userId)`: zeruje trzy kolumny w transakcji wywołującego.
 
@@ -107,7 +109,7 @@ Konto bez hasła nie ma liczonych prób.
 
 #### 6. Testy
 
-**File**: `test/auth/password-lockout.e2e-spec.ts` (nowy), test jednostkowy szablonu maila
+**File**: `test/auth/password-lockout.e2e-spec.ts` (nowy), `src/auth/services/auth.service.spec.ts` (tworzy `AuthService` ręcznie, więc dostaje nowe zależności), test jednostkowy szablonu maila
 
 **Intent**: Dowód reguł, prywatności i odporności na równoczesne próby.
 
@@ -127,6 +129,7 @@ Konto bez hasła nie ma liczonych prób.
 - e2e: przy blokadzie jest jedna linia logu z id konta, bez adresu i hasła; złe hasło nie zostawia linii `Denials`
 - Migracja wchodzi na `subtracker-db`, a ponowne `migration:generate` zgłasza brak zmian
 - `npm test`, `npm run test:e2e` i `npm run lint` przechodzą po fazie 1
+- e2e: po 3 zajętych próbach bez blokady nowe liczenie rusza dopiero po 16 minutach; trzecia próba, która kończy się błędem po upływie 15 minut, nadal blokuje
 
 ---
 
@@ -140,15 +143,23 @@ Pole obecnego hasła ma ten sam licznik co logowanie. Realizacja: `/10x-tdd`.
 
 #### 1. Zmiana hasła
 
-**File**: `src/auth/services/account-password.service.ts`
+**File**: `src/auth/services/account-password.service.ts`, `password-attempts.service.ts`
 
 **Intent**: Strona Konto nie pozwala obejść limitu, a nowe hasło zdejmuje blokadę.
 
 **Contract**: Gdy obecne hasło jest wymagane i podane: `claim`, sprawdzenie, przy błędzie `fail` z mailem i logiem jak przy logowaniu. Brak podanego hasła nie liczy się jako próba. Sesja z linku do 15 minut nie podaje hasła, więc działa także przy blokadzie. Udana zmiana woła `reset` w tej samej transakcji. Dobre obecne hasło zeruje licznik od razu, o ile hasło nie jest zablokowane, a hash się nie zmienił, więc odmowa z innego powodu (zakazane nowe hasło, 409) nie zużywa prób.
 
+Zmiany w trakcie, gdy obecne hasło było wymagane:
+
+- `claim(userId, expectedHash?)` dostaje tu hash odczytany na początku. Gdy hash konta jest już inny, próba nie zostaje zajęta, a odpowiedź to 409. Brak wolnej próby przy tym samym hashu daje `password_locked`.
+- Zerowanie po dobrym haśle to nowa operacja `succeed(userId, checkedHash)` z warunkiem „hasło niezablokowane i ten sam hash”. Gdy się nie uda: hasło zablokowane daje `password_locked`, inny hash daje 409.
+- Końcowa transakcja pod blokadą wiersza sprawdza jeszcze raz: inny hash daje 409 jak dziś, zablokowane hasło daje `password_locked`. `reset` dopiero po tych sprawdzeniach.
+
+Sesja z linku do 15 minut pomija sprawdzanie blokady, bo ma prawo ją zdjąć.
+
 #### 2. Kod odmowy
 
-**File**: `src/auth/current-password.exception.ts`, `test/contract/password.contract.spec.ts`
+**File**: `src/auth/current-password.exception.ts`, `test/contract/password.contract.spec.ts`, `frontend-subtracker/src/app/auth/password-errors.ts`
 
 **Intent**: Front rozpozna zablokowane hasło.
 
@@ -164,6 +175,8 @@ Pole obecnego hasła ma ten sam licznik co logowanie. Realizacja: `/10x-tdd`.
 - e2e: równoczesne zmiany z błędnym hasłem nie omijają limitu
 - Test zgodności kodów w `backend-subtracker/test/contract/` obejmuje `password_locked`
 - `npm test`, `npm run test:e2e` i `npm run lint` przechodzą po fazie 2
+- e2e: blokada nałożona w trakcie zmiany z dobrym obecnym hasłem daje `password_locked` i zostaje; hasło zmienione w trakcie daje 409 bez zużycia próby
+- `npm run test:ci` i `npm run build` frontu przechodzą po fazie 2
 
 ---
 
@@ -181,7 +194,7 @@ Użytkownik widzi, co zrobić, a dokumenty zgadzają się z kodem. Realizacja: `
 
 **Intent**: Rada pasuje do złego hasła i do blokady, więc niczego nie zdradza.
 
-**Contract**: Każde 401: „Nieprawidłowy e-mail lub hasło. Możesz zalogować się linkiem z maila.” Reszta strony bez zmian.
+**Contract**: Każde 401: „Nieprawidłowy e-mail lub hasło. Możesz zalogować się linkiem z maila.” Reszta strony bez zmian. Stary tekst zmieniamy też w `sign-in.spec.ts`.
 
 #### 2. Strona Konto
 
@@ -197,7 +210,7 @@ Użytkownik widzi, co zrobić, a dokumenty zgadzają się z kodem. Realizacja: `
 
 **Intent**: Sprawdzenie drogi na prawdziwym API.
 
-**Contract**: 3 błędy → dobre hasło nie działa → otwarta sesja działa → nowe hasło z sesji z linku odblokowuje i pozwala się zalogować. Odblokowanie samym linkiem dowodzi e2e API, bo w przeglądarce nie ma dostępu do maila.
+**Contract**: 3 błędy → dobre hasło nie działa → otwarta sesja działa → nowe hasło z sesji z linku odblokowuje i pozwala się zalogować. Odblokowanie samym linkiem dowodzi e2e API, bo w przeglądarce nie ma dostępu do maila. Istniejące dwa sprawdzenia starego tekstu 401 w tym pliku dostają nowy tekst.
 
 #### 4. Dokumenty
 
@@ -277,6 +290,7 @@ Nowe kolumny mają wartości domyślne albo są nullable, więc obecne konta dzi
 - [ ] 1.8 e2e: przy blokadzie jest jedna linia logu z id konta, bez adresu i hasła; złe hasło nie zostawia linii `Denials`
 - [ ] 1.9 Migracja wchodzi na `subtracker-db`, a ponowne `migration:generate` zgłasza brak zmian
 - [ ] 1.10 `npm test`, `npm run test:e2e` i `npm run lint` przechodzą po fazie 1
+- [ ] 1.11 e2e: po 3 zajętych próbach bez blokady nowe liczenie rusza dopiero po 16 minutach; trzecia próba, która kończy się błędem po upływie 15 minut, nadal blokuje
 
 ### Phase 2: API: strona Konto
 
@@ -288,6 +302,8 @@ Nowe kolumny mają wartości domyślne albo są nullable, więc obecne konta dzi
 - [ ] 2.4 e2e: równoczesne zmiany z błędnym hasłem nie omijają limitu
 - [ ] 2.5 Test zgodności kodów w `backend-subtracker/test/contract/` obejmuje `password_locked`
 - [ ] 2.6 `npm test`, `npm run test:e2e` i `npm run lint` przechodzą po fazie 2
+- [ ] 2.7 e2e: blokada nałożona w trakcie zmiany z dobrym obecnym hasłem daje `password_locked` i zostaje; hasło zmienione w trakcie daje 409 bez zużycia próby
+- [ ] 2.8 `npm run test:ci` i `npm run build` frontu przechodzą po fazie 2
 
 ### Phase 3: Ekrany, testy w przeglądarce i dokumenty
 

@@ -20,7 +20,7 @@ Po 3 błędach hasło nie działa, nawet dobre. Link z maila i otwarte sesje dzi
 | Decision | Choice | Why | Source |
 | --- | --- | --- | --- |
 | Co blokujemy | Tylko logowanie hasłem | Ktoś obcy nie odetnie właściciela od konta | Research |
-| Limit | 3 błędy, 15 minut od pierwszego | Decyzja właściciela | Research / Plan |
+| Limit | 3 błędy, 15 minut od pierwszego; po 3 próbach minuta zapasu | Decyzja właściciela; zapas, żeby trzeci błąd zawsze zdążył zablokować | Research / Plan |
 | Koniec blokady | Nie mija sama | Inaczej można zgadywać 3 razy co 15 minut | Research |
 | Odblokowanie | Zalogowanie linkiem albo nowe hasło po nim | Link potwierdza dostęp do skrzynki | Research |
 | Tekst przy logowaniu | Ten sam co po złym haśle, z radą o linku | Nie zdradza konta | Research |
@@ -57,6 +57,7 @@ Próba jest liczona w bazie przed sprawdzeniem hasła, więc wiele prób naraz n
 
 - Kto zna adres, może zablokować komuś logowanie hasłem. Link dalej działa.
 - 3 próby to mało, więc zwykłe pomyłki też zablokują hasło.
+- 2 błędy co 15 minut (ok. 192 próby dziennie) nigdy nie blokują hasła.
 - Druga blokada w tej samej godzinie nie wysyła kolejnego maila.
 - Zostaje drobna różnica czasu pracy bazy dla nieznanego adresu.
 
