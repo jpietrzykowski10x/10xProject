@@ -32,7 +32,7 @@ The route `/e2e/navigation-error` exists only in the e2e build: the `e2e` config
 
 ### Stack and health
 
-`backend-subtracker/` — NestJS 12, strict TypeScript, listens on `PORT` (default 3000), PostgreSQL via TypeORM (`src/database/`), env validated at startup (`src/config/env.ts`), `GET /health` checks the database (503 only when it fails) and reports each job as `jobs: ok | stale | failed | unalerted` (`unalerted`: a failed or partial run whose operator alert was not accepted, `job_run.alert_sent = false`) plus the deployed commit as `version` (`SHA=` from the release's `.deploy-info`, else `dev`) and `bootId` (a random UUID per process, also in the 503; the watchdog counts restarts by it), CORS from `CORS_ORIGINS` with credentials.
+`backend-subtracker/` — NestJS 12, strict TypeScript, listens on `PORT` (default 3000), PostgreSQL via TypeORM (`src/database/`), env validated at startup (`src/config/env.ts`), `GET /health` checks the database (503 only when it fails) and reports each job as `jobs: ok | stale | failed | unalerted` (`unalerted`: a failed or partial run whose operator alert was not accepted, `job_run.alert_sent = false`) plus the deployed release as `version` (`<package.json version>+<SHA= from the release's .deploy-info>`, e.g. `1.0.0+79acd8a…`, else `<version>+dev`) and `bootId` (a random UUID per process, also in the 503; the watchdog counts restarts by it), CORS from `CORS_ORIGINS` with credentials.
 
 ### Feature modules and the subscriptions API
 
@@ -60,7 +60,7 @@ Uncaught exceptions log one `Fatal …` line with up to 10 stack frames below it
 
 ### Log format
 
-Both processes (the API through `AppLogger` given to `NestFactory.create`, the SSR server through `src/server-log.ts`) write `[<app>] <pid>  - <ISO time in Warsaw with offset> <LEVEL> [<Context>] <message>`, coloured only on a TTY without `NO_COLOR` (both Vitest configs of the API set `NO_COLOR=1`), start with `Started … version <sha>` and leave one `log` line per request in context `Access` (`<METHOD> <route template|(unrouted)> <status|aborted> <ms> ms user=… req=…` in the API, `<METHOD> <path without query> <status|aborted> <ms> ms` in SSR, static files skipped), never with the query. Rules, the scheduler pattern and when a job needs a marker: `backend-patterns.md`, section „Cykl życia i zadania cykliczne”.
+Both processes (the API through `AppLogger` given to `NestFactory.create`, the SSR server through `src/server-log.ts`) write `[<app>] <pid>  - <ISO time in Warsaw with offset> <LEVEL> [<Context>] <message>`, coloured only on a TTY without `NO_COLOR` (both Vitest configs of the API set `NO_COLOR=1`), start with `Started … version <version>+<sha>` and leave one `log` line per request in context `Access` (`<METHOD> <route template|(unrouted)> <status|aborted> <ms> ms user=… req=…` in the API, `<METHOD> <path without query> <status|aborted> <ms> ms` in SSR, static files skipped), never with the query. Rules, the scheduler pattern and when a job needs a marker: `backend-patterns.md`, section „Cykl życia i zadania cykliczne”.
 
 ### Corrections and account deletion
 

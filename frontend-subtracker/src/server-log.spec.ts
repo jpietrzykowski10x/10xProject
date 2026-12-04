@@ -231,28 +231,49 @@ describe('deployedVersionFrom', () => {
   const SHA = '0123456789abcdef0123456789abcdef01234567';
 
   it('gives the full SHA of the release', () => {
-    expect(deployedVersionFrom(`SHA=${SHA}\nBACKUP=/home/u/backups/api-2026.sql\n`)).toBe(SHA);
+    expect(deployedVersionFrom(`SHA=${SHA}\nBACKUP=/home/u/backups/api-2026.sql\n`, null)).toBe(
+      SHA,
+    );
   });
 
   it('gives a short SHA too, trimmed', () => {
-    expect(deployedVersionFrom('BACKUP=/x.sql\nSHA=abc1234 \n')).toBe('abc1234');
+    expect(deployedVersionFrom('BACKUP=/x.sql\nSHA=abc1234 \n', null)).toBe('abc1234');
   });
 
   it('gives dev without the file', () => {
-    expect(deployedVersionFrom(null)).toBe('dev');
+    expect(deployedVersionFrom(null, null)).toBe('dev');
   });
 
   it('gives dev with BACKUP and no SHA, never the backup path', () => {
-    const version = deployedVersionFrom('BACKUP=/home/u/backups/api-2026.sql\n');
+    const version = deployedVersionFrom('BACKUP=/home/u/backups/api-2026.sql\n', null);
 
     expect(version).toBe('dev');
   });
 
   it('gives dev for a malformed SHA', () => {
-    expect(deployedVersionFrom('SHA=not-a-sha; rm -rf /\n')).toBe('dev');
-    expect(deployedVersionFrom('SHA=ABC1234\n')).toBe('dev');
-    expect(deployedVersionFrom('SHA=abc12\n')).toBe('dev');
-    expect(deployedVersionFrom('')).toBe('dev');
+    expect(deployedVersionFrom('SHA=not-a-sha; rm -rf /\n', null)).toBe('dev');
+    expect(deployedVersionFrom('SHA=ABC1234\n', null)).toBe('dev');
+    expect(deployedVersionFrom('SHA=abc12\n', null)).toBe('dev');
+    expect(deployedVersionFrom('', null)).toBe('dev');
+  });
+
+  it('puts the package version before the SHA of the release', () => {
+    const packageJson = '{ "name": "frontend-subtracker", "version": "1.0.0" }';
+
+    expect(deployedVersionFrom('SHA=abc1234\nBACKUP=/x.sql\n', packageJson)).toBe('1.0.0+abc1234');
+  });
+
+  it('puts it before dev without .deploy-info', () => {
+    expect(deployedVersionFrom(null, '{ "version": "1.2.3-rc.1" }')).toBe('1.2.3-rc.1+dev');
+  });
+
+  it('gives the build part only for a package version it cannot use', () => {
+    const info = 'SHA=abc1234\n';
+
+    expect(deployedVersionFrom(info, '{ "name": "x" }')).toBe('abc1234');
+    expect(deployedVersionFrom(info, '{ "version": "1.0; rm -rf /" }')).toBe('abc1234');
+    expect(deployedVersionFrom(info, '{ "version": 1 }')).toBe('abc1234');
+    expect(deployedVersionFrom(info, '{ "version": ')).toBe('abc1234');
   });
 });
 

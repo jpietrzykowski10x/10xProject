@@ -136,12 +136,13 @@ app.use((error: unknown, req: Request, res: Response, _next: NextFunction) => {
 });
 
 /**
- * The text of `.deploy-info` in the release directory (the working directory under forever,
- * written by deploy.sh), or null when there is none (local runs, e2e).
+ * The text of a file in the release directory (the working directory under forever), or null
+ * when there is none: `.deploy-info` (written by deploy.sh; absent in local runs and e2e) and
+ * `package.json` (copied by prepare-mydevil.mjs).
  */
-function readDeployInfo(): string | null {
+function readReleaseFile(name: string): string | null {
   try {
-    return readFileSync(join(process.cwd(), '.deploy-info'), 'utf8');
+    return readFileSync(join(process.cwd(), name), 'utf8');
   } catch {
     return null;
   }
@@ -175,7 +176,10 @@ function installFatalHandlers(): void {
 if (listening) {
   installFatalHandlers();
   const port = process.env['PORT'] || 4000;
-  const version = deployedVersionFrom(readDeployInfo());
+  const version = deployedVersionFrom(
+    readReleaseFile('.deploy-info'),
+    readReleaseFile('package.json'),
+  );
   app.listen(port, (error) => {
     if (error) {
       throw error;

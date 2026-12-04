@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { readFileSync } from 'node:fs';
 import { AuthCleanupScheduler } from '../../src/auth/auth-cleanup.scheduler.js';
 import { WatchdogLivenessScheduler } from '../../src/health/watchdog-liveness.scheduler.js';
 import { JOB_NAMES } from '../../src/jobs/job-run.types.js';
@@ -8,6 +9,12 @@ import { SubscriptionLifecycleService } from '../../src/subscriptions/services/s
 import { SubscriptionLifecycleScheduler } from '../../src/subscriptions/subscription-lifecycle.scheduler.js';
 import { TrialReminderScheduler } from '../../src/subscriptions/trial-reminder.scheduler.js';
 import { createE2eApp } from '../support/e2e-app.js';
+
+// The version of an app without .deploy-info: the package version with the build part `dev`.
+const PACKAGE = JSON.parse(readFileSync('package.json', 'utf8')) as {
+  version: string;
+};
+const DEV_RELEASE = `${PACKAGE.version}+dev`;
 
 // Shifts the job_run rows (all of them, or those of one trigger) by this many hours: -27 ages them
 // past the stale threshold of 26 h, +27 puts them back.
@@ -60,8 +67,8 @@ describe('Health — job state (e2e)', () => {
     expect(response.body).toEqual({
       status: 'ok',
       db: 'ok',
-      // The e2e app runs in backend-subtracker/, which has no .deploy-info.
-      version: 'dev',
+      // The e2e app runs in backend-subtracker/: its package.json, no .deploy-info.
+      version: DEV_RELEASE,
       bootId: expect.any(String),
       jobs: Object.fromEntries(JOB_NAMES.map((job) => [job, 'ok'])),
     });
@@ -78,7 +85,7 @@ describe('Health — job state (e2e)', () => {
       expect(response.body).toEqual({
         status: 'ok',
         db: 'ok',
-        version: 'dev',
+        version: DEV_RELEASE,
         bootId: expect.any(String),
         jobs: Object.fromEntries(JOB_NAMES.map((job) => [job, 'stale'])),
       });
