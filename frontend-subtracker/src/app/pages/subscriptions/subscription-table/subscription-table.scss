@@ -135,6 +135,10 @@
   padding: 4px 8px;
   text-align: right;
   white-space: nowrap;
+  // Material's cells end overflow with an ellipsis. Each button's invisible 48px touch target
+  // sticks 4px out of the 40px button, so Firefox saw the last button as overflowing and drew
+  // "…" in its place (Chrome does not). The buttons fit, so the cell only clips.
+  text-overflow: clip;
 }
 
 // A header for screen readers only: the column of buttons has no visible heading.

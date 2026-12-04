@@ -7,7 +7,7 @@
 export const SERVER_APP_NAME = 'subtracker-frontend';
 export const SERVER_TIME_ZONE = 'Europe/Warsaw';
 
-// What a release without .deploy-info reports: local runs, e2e and releases before the file.
+// The build part of a release without .deploy-info: local runs, e2e and releases before the file.
 export const DEV_VERSION = 'dev';
 
 export type ServerLogLevel = 'LOG' | 'ERROR' | 'FATAL';
@@ -28,6 +28,8 @@ const CONTROL_CHARACTERS = /[\x00-\x1f\x7f]/g;
 
 const SHA_LINE = /^SHA=(.*)$/m;
 const SHA_VALUE = /^[0-9a-f]{7,40}$/;
+// MAJOR.MINOR.PATCH with an optional pre-release, as `npm version` writes it.
+const PACKAGE_VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
 function twoDigits(value: number): string {
   return String(value).padStart(2, '0');
@@ -191,13 +193,37 @@ function isAbortError(error: unknown): boolean {
   );
 }
 
-// The commit SHA from the text of `.deploy-info` (written by deploy.sh; null when there is no
-// file). Only the SHA= line is read: the file also holds BACKUP=<dump path>, which must never be
-// logged. Anything else (no file, no line, a malformed value) gives `dev`.
-export function deployedVersionFrom(text: string | null): string {
+// The deployed version as `<package version>+<build>` (semver build metadata), as the API gives
+// it: the version from the text of the release's `package.json` (prepare-mydevil.mjs copies it) and
+// the commit SHA from the text of `.deploy-info` (written by deploy.sh), or `dev` without one; null
+// is a missing file. Only the SHA= line is read: the file also holds BACKUP=<dump path>, which must
+// never be logged. Without a readable package version only the build part is given.
+export function deployedVersionFrom(deployInfo: string | null, packageJson: string | null): string {
+  const build = buildFrom(deployInfo);
+  const version = packageVersionFrom(packageJson);
+  return version === null ? build : `${version}+${build}`;
+}
+
+function buildFrom(text: string | null): string {
   if (text === null) {
     return DEV_VERSION;
   }
   const value = SHA_LINE.exec(text)?.[1]?.trim();
   return value !== undefined && SHA_VALUE.test(value) ? value : DEV_VERSION;
+}
+
+function packageVersionFrom(text: string | null): string | null {
+  if (text === null) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(text);
+    const version =
+      typeof parsed === 'object' && parsed !== null && 'version' in parsed
+        ? parsed.version
+        : undefined;
+    return typeof version === 'string' && PACKAGE_VERSION.test(version) ? version : null;
+  } catch {
+    return null;
+  }
 }
