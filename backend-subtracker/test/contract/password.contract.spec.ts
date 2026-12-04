@@ -1,6 +1,7 @@
 import {
   CURRENT_PASSWORD_REQUIRED,
   CURRENT_PASSWORD_WRONG,
+  PASSWORD_LOCKED,
 } from '../../src/auth/current-password.exception.js';
 import { PASSWORD_BANNED } from '../../src/auth/password-banned.exception.js';
 import {
@@ -35,6 +36,7 @@ describe('password: backend vs frontend', () => {
         banned: PASSWORD_BANNED,
         currentRequired: CURRENT_PASSWORD_REQUIRED,
         currentWrong: CURRENT_PASSWORD_WRONG,
+        locked: PASSWORD_LOCKED,
       },
       `PASSWORD_ERROR_CODES diverged: ${BACKEND_CODES_FILES} (actual) vs frontend-subtracker/src/app/${FRONTEND_ERRORS_FILE} (expected)`,
     ).toEqual(

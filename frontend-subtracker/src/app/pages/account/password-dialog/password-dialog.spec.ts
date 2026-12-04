@@ -288,6 +288,13 @@ describe('PasswordDialog', () => {
 
   it.each([
     [400, { statusCode: 400, message: ['newPassword is wrong'] }, 'Sprawdź hasła', 0],
+    // S-23: the lock is a known answer; only a sign-in with a link lifts it.
+    [
+      400,
+      { statusCode: 400, code: 'password_locked' },
+      'Hasło jest zablokowane po kilku błędnych próbach. Zaloguj się linkiem z maila, żeby je odblokować albo ustawić nowe.',
+      0,
+    ],
     [409, { statusCode: 409 }, 'Spróbuj ponownie.', 0],
     [500, null, 'Serwis jest chwilowo niedostępny.', 1],
     [0, null, 'Serwis jest chwilowo niedostępny.', 1],

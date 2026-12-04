@@ -23,11 +23,13 @@ import {
   CURRENT_PASSWORD_REQUIRED,
   CURRENT_PASSWORD_WRONG,
   CurrentPasswordException,
+  PASSWORD_LOCKED,
 } from '../current-password.exception.js';
 import { MagicLinkToken } from '../entities/magic-link-token.entity.js';
 import { Session } from '../entities/session.entity.js';
 import { passwordChangedMail } from '../mail-templates.js';
 import { PasswordBannedException } from '../password-banned.exception.js';
+import { PasswordAttemptsService } from './password-attempts.service.js';
 import { hashToken, SessionService } from './session.service.js';
 
 // The account and the session of the request, as they were before the slow password work.
@@ -45,6 +47,8 @@ interface PasswordStateRow {
   recentLink: boolean;
 }
 
+const passwordChanged = () => new ConflictException('The password has changed');
+
 // Everything is found through the session of the request, so nobody reaches another account.
 @Injectable()
 export class AccountPasswordService {
@@ -55,6 +59,7 @@ export class AccountPasswordService {
     private readonly dataSource: DataSource,
     private readonly sessions: SessionService,
     private readonly mail: MailService,
+    private readonly attempts: PasswordAttemptsService,
     config: ConfigService<EnvConfig, true>,
   ) {
     this.signInLink = `${envFromConfig(config).FRONTEND_URL}/sign-in`;
@@ -79,9 +84,7 @@ export class AccountPasswordService {
       if (currentPassword === undefined) {
         throw new CurrentPasswordException(CURRENT_PASSWORD_REQUIRED);
       }
-      if (!(await verifyPassword(state.passwordHash, currentPassword))) {
-        throw new CurrentPasswordException(CURRENT_PASSWORD_WRONG);
-      }
+      await this.checkCurrent(state, currentPassword);
     }
     if (await isBannedPassword(this.dataSource.manager, newPassword)) {
       throw new PasswordBannedException();
@@ -92,7 +95,13 @@ export class AccountPasswordService {
       const users = manager.getRepository(User);
       const sessions = manager.getRepository(Session);
       const user = await users.findOne({
-        select: { id: true, email: true, isActive: true, passwordHash: true },
+        select: {
+          id: true,
+          email: true,
+          isActive: true,
+          passwordHash: true,
+          passwordLocked: true,
+        },
         where: { id: state.userId },
         lock: { mode: 'pessimistic_write' },
       });
@@ -105,8 +114,13 @@ export class AccountPasswordService {
         throw new UnauthorizedException();
       }
       if (user.passwordHash !== state.passwordHash) {
-        throw new ConflictException('The password has changed');
+        throw passwordChanged();
       }
+      // A fresh link session may lift a lock; knowing the current password may not.
+      if (state.currentPasswordRequired && user.passwordLocked === true) {
+        throw new CurrentPasswordException(PASSWORD_LOCKED);
+      }
+      await this.attempts.reset(manager, user.id);
       await users.update({ id: user.id }, { passwordHash });
       await sessions.update(
         { userId: user.id, id: Not(state.sessionId), revokedAt: IsNull() },
@@ -118,6 +132,42 @@ export class AccountPasswordService {
       return user.email;
     });
     this.notify(address);
+  }
+
+  // Shares the limit of attempts with the sign-in (S-23). The right password clears the count at
+  // once, so a change refused for another reason leaves no attempt behind.
+  private async checkCurrent(
+    state: PasswordState,
+    currentPassword: string,
+  ): Promise<void> {
+    const attempt = await this.attempts.claim(
+      state.userId,
+      state.passwordHash ?? undefined,
+    );
+    if (attempt === null) {
+      throw await this.changedOrLocked(state);
+    }
+    if (!(await verifyPassword(attempt.passwordHash, currentPassword))) {
+      await this.attempts.fail(state.userId, attempt);
+      throw new CurrentPasswordException(CURRENT_PASSWORD_WRONG);
+    }
+    if (!(await this.attempts.succeed(state.userId, attempt))) {
+      throw await this.changedOrLocked(state);
+    }
+  }
+
+  // Why the password of the state could not be used. The session is known, so a lock may be told.
+  private async changedOrLocked(state: PasswordState): Promise<Error> {
+    const user = await this.dataSource.getRepository(User).findOne({
+      select: { id: true, passwordHash: true },
+      where: { id: state.userId },
+    });
+    if (user === null) {
+      return new UnauthorizedException();
+    }
+    return user.passwordHash === state.passwordHash
+      ? new CurrentPasswordException(PASSWORD_LOCKED)
+      : passwordChanged();
   }
 
   private async stateOf(request: Request): Promise<PasswordState> {

@@ -47,6 +47,9 @@ const PASSWORD_DIALOG_DESCRIPTION_ID = 'password-dialog-description';
 
 const CURRENT_REQUIRED_MESSAGE = 'Aby zmienić hasło, podaj też obecne hasło.';
 const INVALID_MESSAGE = 'Sprawdź hasła: coś wygląda na niepoprawne.';
+// S-23: no attempt of the current password is left; a sign-in with a link lifts the lock.
+const LOCKED_MESSAGE =
+  'Hasło jest zablokowane po kilku błędnych próbach. Zaloguj się linkiem z maila, żeby je odblokować albo ustawić nowe.';
 const CONFLICT_MESSAGE =
   'Hasło zostało w międzyczasie zmienione w innym miejscu. Spróbuj ponownie.';
 // A lost answer does not tell whether the password was saved.
@@ -180,6 +183,9 @@ export class PasswordDialog {
       case PASSWORD_ERROR_CODES.banned:
         this.bannedPassword = request.newPassword;
         this.newPassword.updateValueAndValidity();
+        return;
+      case PASSWORD_ERROR_CODES.locked:
+        this.error.set(LOCKED_MESSAGE);
         return;
     }
     if (error.status === 400) {

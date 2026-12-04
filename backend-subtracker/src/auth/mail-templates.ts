@@ -138,6 +138,16 @@ export function passwordChangedMail({
   );
 }
 
+export function passwordLockedMail({
+  signInLink,
+}: SignInAgainMailInput): MailContent {
+  return signInAgainMail(
+    'Logowanie hasłem do SubTrackera zostało zablokowane',
+    'Po kilku błędnych próbach zablokowaliśmy logowanie hasłem do Twojego konta. Zaloguj się linkiem z maila, żeby je odblokować. Jeśli to nie Ty próbowałeś, po zalogowaniu ustaw nowe hasło w zakładce Konto.',
+    signInLink,
+  );
+}
+
 function signInAgainMail(
   subject: string,
   message: string,

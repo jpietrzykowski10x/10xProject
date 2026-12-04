@@ -6,6 +6,7 @@ export const PASSWORD_ERROR_CODES = {
   banned: 'password_banned',
   currentRequired: 'current_password_required',
   currentWrong: 'current_password_wrong',
+  locked: 'password_locked',
 } as const;
 
 type PasswordErrorCode = (typeof PASSWORD_ERROR_CODES)[keyof typeof PASSWORD_ERROR_CODES];

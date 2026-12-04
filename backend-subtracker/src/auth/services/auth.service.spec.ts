@@ -19,6 +19,8 @@ import { AccountBlockedException } from '../account-blocked.exception.js';
 import { PRIVACY_POLICY_VERSION } from '../auth.constants.js';
 import { MagicLinkToken } from '../entities/magic-link-token.entity.js';
 import { AuthService } from './auth.service.js';
+import type { PasswordAttemptsService } from './password-attempts.service.js';
+import { RateLimitedMailService } from './rate-limited-mail.service.js';
 import { hashToken, type SessionService } from './session.service.js';
 
 const FRONTEND_URL = 'https://app.example.com';
@@ -157,10 +159,15 @@ function setup({
     (type: MailType, to: string, content: MailContent) => Promise<MailOutcome>
   >(() => Promise.resolve('sent'));
   const create = vi.fn(() => Promise.resolve('session-token'));
+  const mail = { sendToUser } as unknown as MailService;
   const service = new AuthService(
     dataSource,
-    { sendToUser } as unknown as MailService,
+    mail,
     { create } as unknown as SessionService,
+    {
+      reset: vi.fn(() => Promise.resolve()),
+    } as unknown as PasswordAttemptsService,
+    new RateLimitedMailService(dataSource, mail),
     configStub(),
   );
   return {
