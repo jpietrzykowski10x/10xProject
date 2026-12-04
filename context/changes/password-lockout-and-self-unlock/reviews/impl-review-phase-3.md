@@ -41,3 +41,12 @@
 - **Detail**: Zepsucie musiałoby wyłączyć blokadę w API, a te reguły już chronią e2e backendu sprawdzone celowym psuciem w fazach 1–2. Test przeglądarki sprawdza całą drogę; każdy krok czeka na nową stronę (`page.goto` w `signIn`), więc asercje nie przechodzą na starym komunikacie.
 - **Fix**: Bez zmian.
 - **Decision**: ACCEPTED
+
+## Po przeglądzie: AI Code Review na PR #109 (2026-12-04)
+
+Werdykt `fail` (poprawność 3/10). Główny dowód był błędny: test „locks at a third failure that ends after the 15 minutes” przechodził w CI, bo minuta zapasu (`HAS_FREE_ATTEMPT`) nie daje nowej próby przy liczniku 3. Trafny był przypadek teoretyczny: próba sprawdzana dłużej niż 16 minut mogła zablokować (albo wyzerować) licznik następnego okresu.
+
+- **Poprawka (decyzja właściciela: zrobić, żeby przegląd nie miał uwag)**: `claim` zwraca start okresu liczenia (`password_attempts_since::text`, z mikrosekundami); `fail` blokuje tylko w tym okresie, `succeed` zeruje licznik tylko w tym okresie (poza nim nadal mówi, że hasło stoi, więc strona Konto nie daje fałszywego `password_locked`).
+- **Testy**: nowy e2e „a third attempt that outlived its period does not lock the next one”; test minuty zapasu udaje teraz upływ czasu prawdziwym czekaniem 1,5 s zamiast przesuwania okresu. Celowe psucie: bez warunku okresu w `fail` nowy test czerwony; bez minuty zapasu dwa testy czerwone.
+- **Bramki**: backend lint, `npm test` (1223), `test:e2e` (416 + 2 pominięte).
+- **Nie pokryte testem**: warunek okresu w `succeed` (stary sukces nie zeruje nowego okresu); przypadek wymaga zawieszonej prośby na stronie Konto ponad 16 minut.

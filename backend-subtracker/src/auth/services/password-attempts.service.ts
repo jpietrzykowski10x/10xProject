@@ -19,12 +19,20 @@ export interface PasswordAttempt {
   number: number;
   // The only hash this attempt may be checked against.
   passwordHash: string;
+  // The start of the counting period the attempt belongs to, as the database wrote it (the text
+  // keeps the microseconds a Date would cut). fail and succeed touch the count only while this
+  // period stands, so an attempt that outlived it never locks or clears the next one.
+  since: string;
 }
 
 interface ClaimedRow {
   failed_password_attempts: number;
   password_hash: string;
+  attempts_since: string;
 }
+
+// The attempt still belongs to the current counting period (parameter :since).
+const SAME_PERIOD = 'password_attempts_since = CAST(:since AS timestamptz)';
 
 // Constants of the code, never input. The clock is always the database's.
 const inThePast = (milliseconds: number) =>
@@ -67,7 +75,9 @@ export class PasswordAttemptsService {
         `id = :userId AND password_hash IS NOT NULL AND NOT password_locked AND ${HAS_FREE_ATTEMPT}`,
         { userId },
       )
-      .returning('failed_password_attempts, password_hash');
+      .returning(
+        'failed_password_attempts, password_hash, password_attempts_since::text AS attempts_since',
+      );
     if (expectedHash !== undefined) {
       query.andWhere('password_hash = :expectedHash', { expectedHash });
     }
@@ -78,11 +88,13 @@ export class PasswordAttemptsService {
       : {
           number: row.failed_password_attempts,
           passwordHash: row.password_hash,
+          since: row.attempts_since,
         };
   }
 
-  // Only the failure of the last attempt locks, and only while its count and password still stand:
-  // a success or a new password in between has cleared them. true for the one call that locked; it
+  // Only the failure of the last attempt locks, and only while its count, password and counting
+  // period still stand: a success, a new password or a new period in between has cleared them. true
+  // for the one call that locked; it
   // logs the lock (the account id only) and mails the owner without waiting for the mail.
   async fail(userId: string, attempt: PasswordAttempt): Promise<boolean> {
     if (attempt.number < PASSWORD_ATTEMPT_LIMIT) {
@@ -93,11 +105,12 @@ export class PasswordAttemptsService {
       .update(User)
       .set({ passwordLocked: true })
       .where(
-        'id = :userId AND password_hash = :passwordHash AND failed_password_attempts = :limit AND NOT password_locked',
+        `id = :userId AND password_hash = :passwordHash AND failed_password_attempts = :limit AND NOT password_locked AND ${SAME_PERIOD}`,
         {
           userId,
           passwordHash: attempt.passwordHash,
           limit: PASSWORD_ATTEMPT_LIMIT,
+          since: attempt.since,
         },
       )
       .returning('email')
@@ -120,16 +133,23 @@ export class PasswordAttemptsService {
   }
 
   // For a right password that does not end in a transaction with reset yet: clears the count, unless
-  // the password has been locked or changed since the check. Whether it did.
+  // the password has been locked or changed since the check. Whether the password still stands;
+  // the count of a newer counting period stays, it is not this attempt's to clear.
   async succeed(userId: string, attempt: PasswordAttempt): Promise<boolean> {
-    const cleared = await this.dataSource.getRepository(User).update(
-      {
-        id: userId,
-        passwordHash: attempt.passwordHash,
-        passwordLocked: false,
-      },
-      { failedPasswordAttempts: 0, passwordAttemptsSince: null },
-    );
+    const cleared = await this.dataSource
+      .createQueryBuilder()
+      .update(User)
+      .set({
+        failedPasswordAttempts: () =>
+          `CASE WHEN ${SAME_PERIOD} THEN 0 ELSE failed_password_attempts END`,
+        passwordAttemptsSince: () =>
+          `CASE WHEN ${SAME_PERIOD} THEN NULL ELSE password_attempts_since END`,
+      })
+      .where(
+        'id = :userId AND password_hash = :passwordHash AND NOT password_locked',
+        { userId, passwordHash: attempt.passwordHash, since: attempt.since },
+      )
+      .execute();
     return cleared.affected === 1;
   }
 

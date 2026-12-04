@@ -198,9 +198,12 @@ describe('Password lockout (e2e)', () => {
     it('locks at a third failure that ends after the 15 minutes', async () => {
       const { address } = await accountWithPassword();
       await failTimes(address, 2);
+      // The third attempt is taken a second before the 15 minutes end and its check ends after
+      // them: real time passes, the period itself is not moved, because the attempt belongs to it.
+      await firstFailureAgo(address, 15 * 60 - 1);
       const verify = argon2.verify;
       vi.spyOn(argon2, 'verify').mockImplementationOnce(async (hash, plain) => {
-        await firstFailureAgo(address, 15 * 60 + 1);
+        await new Promise((resolve) => setTimeout(resolve, 1500));
         await postSignIn(address, WRONG_PASSWORD).expect(401);
         return verify(hash, plain);
       });
@@ -208,6 +211,27 @@ describe('Password lockout (e2e)', () => {
       await failTimes(address, 1);
 
       expect(await isLocked(address)).toBe(true);
+    });
+
+    it('a third attempt that outlived its period does not lock the next one', async () => {
+      const { address } = await accountWithPassword();
+      await failTimes(address, 2);
+      const verify = argon2.verify;
+      // The check of the third attempt hangs past the grace minute; meanwhile a new period starts
+      // and reaches its own third attempt, still in its check.
+      vi.spyOn(argon2, 'verify').mockImplementationOnce(async (hash, plain) => {
+        await firstFailureAgo(address, 17 * 60);
+        await failTimes(address, 2);
+        await repository(User).update(
+          { email: address },
+          { failedPasswordAttempts: 3 },
+        );
+        return verify(hash, plain);
+      });
+
+      await failTimes(address, 1);
+
+      expect(await isLocked(address)).toBe(false);
     });
 
     it('does not lock when another attempt succeeded during the third one', async () => {
