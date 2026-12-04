@@ -59,7 +59,10 @@
       }
 
       @if (state() === 'wrongPassword') {
-        <p class="st-notice st-notice--error" role="alert">Nieprawidłowy e-mail lub hasło.</p>
+        <!-- The same advice for a wrong and a locked password (S-23), so it tells nothing. -->
+        <p class="st-notice st-notice--error" role="alert">
+          Nieprawidłowy e-mail lub hasło. Możesz zalogować się linkiem z maila.
+        </p>
       }
       @if (state() === 'cookieRejected') {
         <p class="st-notice st-notice--error" role="alert">

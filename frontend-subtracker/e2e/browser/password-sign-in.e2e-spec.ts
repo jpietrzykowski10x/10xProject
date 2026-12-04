@@ -2,14 +2,18 @@ import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { API_ORIGIN, createE2eAccounts, sessionCookie } from '../support/accounts';
 
-// Risk: #8 (context/foundation/test-plan.md §2); roadmap S-22.
+// Risk: #8 (context/foundation/test-plan.md §2); roadmap S-22, S-23.
 // The whole way of a password in a real browser against the real API: set on /account, sign out,
-// sign in with it, and a change that signs out another browser. The codes, limits, races and
-// privacy of the answers are covered by the API e2e tests, the forms' states by component tests.
+// sign in with it, a change that signs out another browser, and the lock after 3 wrong passwords.
+// The codes, limits, races and privacy of the answers are covered by the API e2e tests, the forms'
+// states by component tests.
 const accounts = createE2eAccounts({ addressPrefix: 'e2e-browser-password-' });
 
 // Random, so it is on no list of common passwords and in no other test.
 const newPassword = () => `e2e-${randomUUID()}`;
+
+// The answer to every 401, a wrong password and a locked one alike (S-23).
+const WRONG_PAIR = 'Nieprawidłowy e-mail lub hasło. Możesz zalogować się linkiem z maila.';
 
 test.beforeAll(async () => {
   // Leftovers of a run that was killed before its cleanup.
@@ -87,7 +91,7 @@ test('a password set on /account signs in after a sign-out, and a wrong one does
   await expect(page).toHaveURL(/\/sign-in$/);
 
   await signIn(page, account.email, newPassword());
-  await expect(page.getByRole('alert')).toHaveText('Nieprawidłowy e-mail lub hasło.');
+  await expect(page.getByRole('alert')).toHaveText(WRONG_PAIR);
   await expect(page).toHaveURL(/\/sign-in$/);
 
   await signIn(page, account.email, password);
@@ -128,9 +132,48 @@ test('a changed password signs out another browser and replaces the old one', as
     await expect(otherPage).toHaveURL(/\/account$/);
 
     await signIn(page, account.email, first);
-    await expect(page.getByRole('alert')).toHaveText('Nieprawidłowy e-mail lub hasło.');
+    await expect(page.getByRole('alert')).toHaveText(WRONG_PAIR);
     await signIn(page, account.email, second);
     await expect(page).toHaveURL(/\/subscriptions$/);
+  } finally {
+    await other.close();
+  }
+});
+
+// S-23. The lift by a sign-in with a link alone is proven by the API e2e tests: the browser has
+// no access to the mail. sessionFor makes a fresh link session, which sets a password without the
+// current one, also while it is locked.
+test('3 wrong passwords lock the sign-in, an open session works, and a new password lifts the lock', async ({
+  browser,
+  page,
+  context,
+}) => {
+  const account = await accounts.newAccount();
+  const password = newPassword();
+  const replaced = newPassword();
+  await context.addCookies([sessionCookie(await accounts.sessionFor(account))]);
+  await savePassword(page, 'Ustaw hasło', password);
+
+  const other = await browser.newContext();
+  try {
+    const otherPage = await other.newPage();
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await signIn(otherPage, account.email, newPassword());
+      await expect(otherPage.getByRole('alert')).toHaveText(WRONG_PAIR);
+    }
+    // The right password gets the same answer while the lock holds.
+    await signIn(otherPage, account.email, password);
+    await expect(otherPage.getByRole('alert')).toHaveText(WRONG_PAIR);
+    await expect(otherPage).toHaveURL(/\/sign-in$/);
+
+    // The session opened before the lock still works.
+    await page.goto('/account');
+    await expect(page).toHaveURL(/\/account$/);
+
+    await savePassword(page, 'Zmień hasło', replaced);
+
+    await signIn(otherPage, account.email, replaced);
+    await expect(otherPage).toHaveURL(/\/subscriptions$/);
   } finally {
     await other.close();
   }

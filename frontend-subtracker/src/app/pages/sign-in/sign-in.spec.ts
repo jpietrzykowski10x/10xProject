@@ -285,7 +285,9 @@ describe('SignIn with a password', () => {
       { status: 401, statusText: 'Unauthorized' },
     );
     await harness.fixture.whenStable();
-    expect(alerts()).toEqual(['Nieprawidłowy e-mail lub hasło.']);
+    expect(alerts()).toEqual([
+      'Nieprawidłowy e-mail lub hasło. Możesz zalogować się linkiem z maila.',
+    ]);
     expect(report).not.toHaveBeenCalled();
 
     await choose('Link z maila');

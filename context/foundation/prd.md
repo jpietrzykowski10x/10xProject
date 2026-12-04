@@ -139,7 +139,7 @@ Reguła bierze pod uwagę dane wprowadzone przez użytkownika: listę subskrypcj
 
 ## Access Control
 
-Każde konto może logować się magic linkiem wysłanym na e-mail. Od S-22 (FR-003) konto może mieć także hasło: podane przy rejestracji (zaczyna działać po użyciu linku aktywacyjnego) albo ustawione na stronie konta. Hasła nie da się usunąć, a link działa zawsze, więc zastępuje odzyskiwanie hasła. Baza przechowuje tylko hash hasła (argon2id). Zły e-mail, złe hasło, nieznany adres i konto bez hasła dają tę samą odpowiedź, a hasło nie trafia do logów ani maili. Zmiana hasła wylogowuje inne urządzenia i wysyła mail do właściciela.
+Każde konto może logować się magic linkiem wysłanym na e-mail. Od S-22 (FR-003) konto może mieć także hasło: podane przy rejestracji (zaczyna działać po użyciu linku aktywacyjnego) albo ustawione na stronie konta. Hasła nie da się usunąć, a link działa zawsze, więc zastępuje odzyskiwanie hasła. Baza przechowuje tylko hash hasła (argon2id). Zły e-mail, złe hasło, nieznany adres i konto bez hasła dają tę samą odpowiedź, a hasło nie trafia do logów ani maili. Zmiana hasła wylogowuje inne urządzenia i wysyła mail do właściciela. Od S-23 trzy błędne hasła w ciągu 15 minut (przy logowaniu albo na stronie konta) blokują logowanie hasłem; blokada nie mija z czasem, a odpowiedź logowania wygląda tak samo jak przy złym haśle. Link z maila i otwarte sesje działają dalej. Właściciel dostaje mail o blokadzie (najwyżej raz na godzinę) i zdejmuje ją sam, logując się linkiem; może też wtedy ustawić nowe hasło. Blokada hasła nie jest blokadą konta.
 
 Role:
 - **User** — widzi wyłącznie własne dane; informacje o subskrypcjach i finansach nie są publiczne ani widoczne dla innych userów.

@@ -72,7 +72,7 @@ Mail to a user goes out only while an active account with that address exists (`
 
 ### Passwords
 
-Passwords (S-22): `POST /auth/sign-in`, an optional `password` in `POST /auth/register` (it waits in the link token and starts working when the link is used) and `GET/PUT /account/password` (12–50 characters, list `banned_password`; a change ends other sessions and unused links); argon2 only through `src/shared/security/password-hash.ts` and outside transactions, a password never in a log, denial or mail. Rules: `backend-patterns.md`, section „Hasła”.
+Passwords (S-22): `POST /auth/sign-in`, an optional `password` in `POST /auth/register` (it waits in the link token and starts working when the link is used) and `GET/PUT /account/password` (12–50 characters, list `banned_password`; a change ends other sessions and unused links); argon2 only through `src/shared/security/password-hash.ts` and outside transactions, a password never in a log, denial or mail. Since S-23 three wrong passwords within 15 minutes (sign-in and the current password on `/account` share the count) lock the password sign-in until the owner signs in with a link (`PasswordAttemptsService`, mail `PASSWORD_LOCKED`). Rules: `backend-patterns.md`, section „Hasła”.
 
 ### Admin and blocked accounts
 

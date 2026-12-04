@@ -3,7 +3,7 @@ project: SubTracker
 version: 3
 status: draft
 created: 2026-10-16
-updated: 2026-12-03
+updated: 2026-12-04
 prd_version: 2
 main_goal: quality
 top_blocker: time
@@ -50,7 +50,7 @@ Osoby korzystające z wielu subskrypcji i wielu kart tracą kontrolę nad cyklic
 | S-20 | configurable-budget-alert-thresholds | ustawić własne progi alertu budżetowego zamiast stałych 80% i 100%                                     | —             | FR-017   | done |
 | S-21 | periodic-alert-summary-email         | dostawać okresowy e-mail, gdy któryś alert (duplikaty w kategorii, budżet) jest aktywny                | S-20          | FR-015   | done |
 | S-22 | password-sign-in                     | założyć konto z hasłem albo ustawić hasło i logować się e-mailem i hasłem obok magic linku            | —             | FR-003   | done |
-| S-23 | password-lockout-and-self-unlock     | po 3 nieudanych próbach hasła blokuje się logowanie hasłem, a właściciel odblokowuje je linkiem z maila | S-22          | FR-003   | planning |
+| S-23 | password-lockout-and-self-unlock     | po 3 nieudanych próbach hasła blokuje się logowanie hasłem, a właściciel odblokowuje je linkiem z maila | S-22          | FR-003   | in-progress |
 
 ## Streams
 
@@ -143,7 +143,7 @@ Brak w M-3. Każda warstwa jest `present`; przechowywanie haseł wchodzi w pierw
   - ~~Liczba prób i okno czasowe przed blokadą oraz czy odblokowanie linkiem obejmuje też blokadę nałożoną przez administratora?~~ Rozstrzygnięte 2026-12-03: 3 próby, 15 minut od pierwszej pomyłki, blokada nie mija sama; blokady administratora link nie zdejmuje.
 - **Zakres z przeglądu S-22 (F4):** limit prób obejmuje też zgadywanie obecnego hasła w `PUT /account/password`, nie tylko `POST /auth/sign-in`.
 - **Risk:** Decyzja z 2026-12-03 (zastępuje tę z 2026-11-21 o `is_active = false`): blokujemy tylko logowanie hasłem, bo zgadujący może celowo blokować cudze konto. Zablokowane logowanie nie może zdradzać, czy hasło było dobre ani czy konto istnieje, a próby równoczesne nie mogą ominąć limitu.
-- **Status:** planning
+- **Status:** in-progress
 
 ## Backlog Handoff
 

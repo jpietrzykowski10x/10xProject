@@ -72,7 +72,7 @@
 - **Rejestracja z hasłem**: hash czeka w tokenie linku i wchodzi do konta przy `verify`, gdy adres nie był potwierdzony. Nowy link kasuje oczekujące hasło. Potwierdzone konto zostaje bez zmian, a właściciel dostaje mail `ACCOUNT_EXISTS` (najwyżej raz na godzinę); odpowiedź 202 jest ta sama.
 - **Zmiana** `PUT /account/password`: obecne hasło jest potrzebne, gdy konto ma hasło, chyba że bieżąca sesja powstała z linku najwyżej 15 minut temu (`RECENT_LINK_SIGN_IN`, zegar bazy). Zapis unieważnia inne sesje i niezużyte linki; zmiana w trakcie daje 409. Po commicie mail `PASSWORD_CHANGED`. Hasła nie można usunąć.
 - **Prywatność**: hasło i hash nigdy w logu, odmowie, mailu ani adresie strony; komunikaty walidacji bez `$value`.
-- Limitu prób jeszcze nie ma (S-23).
+- **Limit prób** (S-23, `PasswordAttemptsService`): logowanie i obecne hasło na stronie Konto mają wspólny licznik w kolumnach `user` (`failed_password_attempts`, `password_attempts_since`, `password_locked`, `select: false`). Próbę zajmuje jeden `UPDATE` przed argon2, z czasem z bazy (`now()`). Trzeci błąd w ciągu 15 minut od pierwszego blokuje hasło; blokada nie mija z czasem. Logowanie bez wolnej próby i tak sprawdza argon2 z hashem zastępczym. Zablokowane logowanie daje to samo 401 dla dobrego i złego hasła, strona Konto 400 `password_locked`. Blokadę zdejmuje użycie linku (`verify`) albo nowe hasło ustawione z sesji z linku młodszej niż 15 minut; blokady administratora (`is_active`) to nie zmienia. Przy nałożeniu blokady jedna linia `log` z samym id konta i mail `PASSWORD_LOCKED` najwyżej raz na godzinę. Złe hasło nie zostawia linii w `Denials`.
 
 ## CORS
 
