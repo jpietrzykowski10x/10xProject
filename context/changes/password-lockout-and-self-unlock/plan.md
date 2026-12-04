@@ -309,13 +309,13 @@ Nowe kolumny mają wartości domyślne albo są nullable, więc obecne konta dzi
 
 #### Automated
 
-- [x] 3.1 Testy komponentów (`npm run test:ci`): tekst przy 401, kod `password_locked` w oknie, brak raportu błędu
-- [x] 3.2 `npm run build` frontu, `npm run build:e2e` i `npm run e2e` przechodzą
-- [x] 3.3 `npm run test:e2e`, `npm test` i `npm run lint` backendu przechodzą po fazie 3
-- [x] 3.4 W `backend-patterns.md` nie ma już „Limitu prób jeszcze nie ma”
+- [x] 3.1 Testy komponentów (`npm run test:ci`): tekst przy 401, kod `password_locked` w oknie, brak raportu błędu — 0e446db
+- [x] 3.2 `npm run build` frontu, `npm run build:e2e` i `npm run e2e` przechodzą — 0e446db
+- [x] 3.3 `npm run test:e2e`, `npm test` i `npm run lint` backendu przechodzą po fazie 3 — 0e446db
+- [x] 3.4 W `backend-patterns.md` nie ma już „Limitu prób jeszcze nie ma” — 0e446db
 
 #### Manual
 
-- [x] 3.5 Lokalnie: 3 błędy blokują hasło, mail jest w konsoli API, logowanie linkiem odblokowuje hasło
-- [x] 3.6 Komunikaty na logowaniu i w oknie Konta są czytelne na telefonie, przy ok. 900 px i na pełnym ekranie
+- [x] 3.5 Lokalnie: 3 błędy blokują hasło, mail jest w konsoli API, logowanie linkiem odblokowuje hasło — 0e446db
+- [x] 3.6 Komunikaty na logowaniu i w oknie Konta są czytelne na telefonie, przy ok. 900 px i na pełnym ekranie — 0e446db
 - [ ] 3.7 Po wdrożeniu `/health` jest `ok`, a blokada i odblokowanie linkiem działają na produkcji
