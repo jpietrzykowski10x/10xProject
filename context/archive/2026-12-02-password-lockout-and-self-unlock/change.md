@@ -1,10 +1,10 @@
 ---
 change_id: password-lockout-and-self-unlock
 title: Blokada po nieudanych próbach hasła i samoobsługowe odblokowanie (S-23)
-status: impl_reviewed
+status: archived
 created: 2026-12-02
 updated: 2026-12-04
-archived_at: null
+archived_at: 2026-12-04T15:36:59Z
 ---
 
 ## Notes
